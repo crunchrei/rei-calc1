@@ -1,0 +1,1280 @@
+/* ============================================================
+   REI Calc — calculator engine + router + UI
+   ============================================================ */
+
+/* ---------- formatting helpers ---------- */
+const fmtUSD = (n, dec = 0) =>
+  isFinite(n)
+    ? '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec })
+    : '—';
+const fmtPct = (n, dec = 2) => (isFinite(n) ? Number(n).toFixed(dec) + '%' : '—');
+const num = (id) => {
+  const el = document.getElementById(id);
+  if (!el) return 0;
+  const v = parseFloat(String(el.value).replace(/[^0-9.\-]/g, ''));
+  return isFinite(v) ? v : 0;
+};
+const val = (id) => document.getElementById(id)?.value;
+
+/* ---------- shared math ---------- */
+// Monthly principal & interest payment
+function monthlyPI(principal, annualRatePct, years) {
+  const r = annualRatePct / 100 / 12;
+  const n = years * 12;
+  if (principal <= 0 || n <= 0) return 0;
+  if (r === 0) return principal / n;
+  return (principal * r) / (1 - Math.pow(1 + r, -n));
+}
+
+/* ============================================================
+   CALCULATOR DEFINITIONS
+   Each: id, title, subtitle, icon, category, fields[], compute()
+   ============================================================ */
+
+const ICONS = {
+  mortgage: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9 21v-6h6v6"/>',
+  cap: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/>',
+  coc: '<path d="M12 1v22"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>',
+  yield: '<path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/>',
+  roi: '<path d="M21 12a9 9 0 1 1-6.2-8.5"/><path d="M21 3v6h-6"/>',
+  flip: '<path d="M3 7h13l-3-3M21 17H8l3 3"/>',
+  rentbuy: '<path d="M3 21V9l7-5 7 5v12"/><path d="M14 21V11h7v10"/>',
+  str: '<path d="M4 20V10l8-6 8 6v10"/><path d="M9 20v-5h6v5"/><circle cx="18" cy="7" r="2.5"/>',
+  brrrr: '<path d="M3 21V9l6-4 6 4v12"/><path d="M15 21V13l6-4v12"/><path d="M12 3v0"/><path d="M19 7l2-2-2-2"/><path d="M21 5H9"/>',
+  refi: '<path d="M3 8h13l-3-3M21 16H8l3 3"/><circle cx="12" cy="12" r="9" opacity="0"/>',
+  tax: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 7h6M9 11h6M9 15h3"/>',
+  exch: '<path d="M7 8h11l-3-3M17 16H6l3 3"/>',
+  dscr: '<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/><circle cx="7" cy="15" r="1"/><circle cx="19" cy="8" r="1"/>',
+  whole: '<path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-6"/><path d="M2 7h20v5H2z"/><path d="M12 22V7M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/>',
+  net: '<circle cx="12" cy="12" r="9"/><path d="M15 9.5a3.5 3 0 0 0-3-1.5c-1.7 0-3 .9-3 2s1.3 2 3 2 3 .9 3 2-1.3 2-3 2a3.5 3 0 0 1-3-1.5M12 6.5v11"/>',
+  deprec: '<path d="M3 3v18h18"/><path d="M19 7l-6 6-3-3-5 5"/>',
+  season: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/><path d="M3 12h2M19 12h2"/>',
+  amort: '<path d="M3 3v18h18"/><path d="M7 14c3-6 7-8 13-9"/><path d="M20 5v3M20 5h-3"/>',
+  costseg: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/><path d="M13 13l2 2 3-3"/>',
+  heloc: '<path d="M3 21V9l9-6 9 6v12"/><path d="M9 21v-6h6v6"/><path d="M12 3v3"/>',
+  waterfall: '<path d="M4 4v5h5M20 20v-5h-5"/><path d="M4 9c4 0 4 6 8 6s4-6 8-6"/>',
+};
+
+const CALCS = [
+  /* 1. MORTGAGE ------------------------------------------------ */
+  {
+    id: 'mortgage', title: 'Mortgage Calculator', icon: ICONS.mortgage, cat: 'Financing',
+    subtitle: 'Estimate your monthly payment including principal, interest, taxes, insurance and HOA.',
+    fields: [
+      { id: 'm_price', label: 'Home price', pre: '$', v: 350000 },
+      { id: 'm_down', label: 'Down payment', post: '%', v: 20, hint: 'of price' },
+      { id: 'm_rate', label: 'Interest rate', post: '%', v: 6.9 },
+      { id: 'm_term', label: 'Loan term', post: 'yrs', v: 30 },
+      { id: 'm_tax', label: 'Property tax / yr', pre: '$', v: 3800 },
+      { id: 'm_ins', label: 'Home insurance / yr', pre: '$', v: 1600 },
+      { id: 'm_hoa', label: 'HOA / month', pre: '$', v: 0 },
+    ],
+    compute() {
+      const price = num('m_price'), down = price * (num('m_down') / 100);
+      const loan = price - down;
+      const pi = monthlyPI(loan, num('m_rate'), num('m_term'));
+      const tax = num('m_tax') / 12, ins = num('m_ins') / 12, hoa = num('m_hoa');
+      const total = pi + tax + ins + hoa;
+      return {
+        heroLabel: 'Monthly payment', heroValue: fmtUSD(total),
+        heroSub: `${fmtUSD(loan)} loan over ${num('m_term')} years`,
+        rows: [
+          ['Loan amount', fmtUSD(loan)],
+          ['Principal & interest', fmtUSD(pi)],
+          ['Property tax', fmtUSD(tax)],
+          ['Insurance', fmtUSD(ins)],
+          ['HOA', fmtUSD(hoa)],
+          ['Total monthly payment', fmtUSD(total), 'total'],
+          ['Total interest paid', fmtUSD(pi * num('m_term') * 12 - loan)],
+        ],
+      };
+    },
+  },
+
+  /* 2. CAP RATE ------------------------------------------------ */
+  {
+    id: 'cap', title: 'Cap Rate Calculator', icon: ICONS.cap, cat: 'Analysis',
+    subtitle: 'Measure a property\u2019s unleveraged annual return from net operating income.',
+    fields: [
+      { id: 'c_price', label: 'Purchase price', pre: '$', v: 300000 },
+      { id: 'c_rent', label: 'Gross rent / month', pre: '$', v: 2600 },
+      { id: 'c_other', label: 'Other income / yr', pre: '$', v: 0 },
+      { id: 'c_vac', label: 'Vacancy rate', post: '%', v: 5 },
+      { id: 'c_op', label: 'Operating expenses / yr', pre: '$', v: 9000, hint: 'taxes, insurance, mgmt, repairs' },
+    ],
+    compute() {
+      const price = num('c_price');
+      const gross = num('c_rent') * 12 + num('c_other');
+      const egi = gross * (1 - num('c_vac') / 100);
+      const noi = egi - num('c_op');
+      const cap = (noi / price) * 100;
+      let vClass = 'warn', vText = 'Average — typical for stabilized markets.';
+      if (cap >= 8) { vClass = 'good'; vText = 'Strong cap rate — solid income relative to price.'; }
+      else if (cap < 5) { vClass = 'bad'; vText = 'Low cap rate — appreciation play or overpriced.'; }
+      return {
+        heroLabel: 'Cap rate', heroValue: fmtPct(cap), heroClass: cap >= 6 ? 'pos' : '',
+        heroSub: `${fmtUSD(noi)} NOI on ${fmtUSD(price)}`,
+        rows: [
+          ['Gross annual income', fmtUSD(gross)],
+          ['Effective gross income', fmtUSD(egi)],
+          ['Operating expenses', fmtUSD(num('c_op'))],
+          ['Net operating income (NOI)', fmtUSD(noi), 'total'],
+        ],
+        verdict: [vClass, vText],
+      };
+    },
+  },
+
+  /* 3. CASH-ON-CASH -------------------------------------------- */
+  {
+    id: 'coc', title: 'Cash-on-Cash Return', icon: ICONS.coc, cat: 'Analysis',
+    subtitle: 'Return on the actual cash you invest, after financing and all expenses.',
+    fields: [
+      { id: 'k_price', label: 'Purchase price', pre: '$', v: 300000 },
+      { id: 'k_down', label: 'Down payment', post: '%', v: 25 },
+      { id: 'k_closing', label: 'Closing + rehab costs', pre: '$', v: 9000 },
+      { id: 'k_rate', label: 'Interest rate', post: '%', v: 6.9 },
+      { id: 'k_term', label: 'Loan term', post: 'yrs', v: 30 },
+      { id: 'k_rent', label: 'Gross rent / month', pre: '$', v: 2600 },
+      { id: 'k_vac', label: 'Vacancy rate', post: '%', v: 5 },
+      { id: 'k_op', label: 'Operating expenses / mo', pre: '$', v: 700, hint: 'excl. mortgage' },
+    ],
+    compute() {
+      const price = num('k_price'), down = price * (num('k_down') / 100);
+      const loan = price - down;
+      const pi = monthlyPI(loan, num('k_rate'), num('k_term'));
+      const rent = num('k_rent') * (1 - num('k_vac') / 100);
+      const cashFlowMo = rent - num('k_op') - pi;
+      const annualCF = cashFlowMo * 12;
+      const invested = down + num('k_closing');
+      const coc = (annualCF / invested) * 100;
+      let vClass = 'warn', vText = 'Modest return — common in appreciating markets.';
+      if (coc >= 8) { vClass = 'good'; vText = 'Great cash-on-cash — strong income on invested capital.'; }
+      else if (coc < 0) { vClass = 'bad'; vText = 'Negative cash flow — you\u2019d feed this deal monthly.'; }
+      return {
+        heroLabel: 'Cash-on-cash return', heroValue: fmtPct(coc), heroClass: coc >= 0 ? (coc >= 8 ? 'pos' : '') : 'neg',
+        heroSub: `${fmtUSD(annualCF)} annual cash flow`,
+        rows: [
+          ['Total cash invested', fmtUSD(invested)],
+          ['Monthly mortgage (P&I)', fmtUSD(pi)],
+          ['Monthly cash flow', fmtUSD(cashFlowMo)],
+          ['Annual cash flow', fmtUSD(annualCF), 'total'],
+        ],
+        verdict: [vClass, vText],
+      };
+    },
+  },
+
+  /* 4. RENTAL YIELD -------------------------------------------- */
+  {
+    id: 'yield', title: 'Rental Yield Calculator', icon: ICONS.yield, cat: 'Analysis',
+    subtitle: 'Gross and net rental yield to quickly screen income properties.',
+    fields: [
+      { id: 'y_price', label: 'Property value', pre: '$', v: 280000 },
+      { id: 'y_rent', label: 'Monthly rent', pre: '$', v: 2200 },
+      { id: 'y_exp', label: 'Annual expenses', pre: '$', v: 7000, hint: 'taxes, insurance, upkeep, mgmt' },
+    ],
+    compute() {
+      const price = num('y_price'), annualRent = num('y_rent') * 12;
+      const gross = (annualRent / price) * 100;
+      const net = ((annualRent - num('y_exp')) / price) * 100;
+      let vClass = 'warn', vText = 'Fair yield — screen against local comps.';
+      if (net >= 6) { vClass = 'good'; vText = 'Healthy net yield for a long-term rental.'; }
+      else if (net < 3) { vClass = 'bad'; vText = 'Thin yield — check expenses or purchase price.'; }
+      return {
+        heroLabel: 'Net rental yield', heroValue: fmtPct(net), heroClass: net >= 5 ? 'pos' : '',
+        heroSub: `${fmtPct(gross)} gross yield`,
+        rows: [
+          ['Annual rent', fmtUSD(annualRent)],
+          ['Annual expenses', fmtUSD(num('y_exp'))],
+          ['Gross yield', fmtPct(gross)],
+          ['Net yield', fmtPct(net), 'total'],
+        ],
+        verdict: [vClass, vText],
+      };
+    },
+  },
+
+  /* 5. PROPERTY ROI -------------------------------------------- */
+  {
+    id: 'roi', title: 'Property ROI Calculator', icon: ICONS.roi, cat: 'Analysis',
+    subtitle: 'Total annual return combining cash flow and appreciation on invested capital.',
+    fields: [
+      { id: 'r_invest', label: 'Total cash invested', pre: '$', v: 80000, hint: 'down + closing + rehab' },
+      { id: 'r_cf', label: 'Annual cash flow', pre: '$', v: 3600 },
+      { id: 'r_value', label: 'Property value', pre: '$', v: 300000 },
+      { id: 'r_appr', label: 'Annual appreciation', post: '%', v: 3 },
+      { id: 'r_paydown', label: 'Annual loan paydown', pre: '$', v: 4200, hint: 'principal portion, year 1' },
+    ],
+    compute() {
+      const invest = num('r_invest');
+      const cf = num('r_cf');
+      const appr = num('r_value') * (num('r_appr') / 100);
+      const paydown = num('r_paydown');
+      const totalGain = cf + appr + paydown;
+      const roi = (totalGain / invest) * 100;
+      const cashRoi = (cf / invest) * 100;
+      return {
+        heroLabel: 'Total ROI (year 1)', heroValue: fmtPct(roi), heroClass: roi >= 0 ? 'pos' : 'neg',
+        heroSub: `${fmtUSD(totalGain)} total first-year gain`,
+        rows: [
+          ['Cash flow', fmtUSD(cf)],
+          ['Appreciation', fmtUSD(appr)],
+          ['Loan paydown (equity)', fmtUSD(paydown)],
+          ['Total annual gain', fmtUSD(totalGain), 'total'],
+          ['Cash-flow-only ROI', fmtPct(cashRoi)],
+        ],
+        verdict: roi >= 12 ? ['good', 'Excellent blended return across all profit drivers.'] : roi >= 0 ? ['warn', 'Positive return — appreciation is doing much of the work.'] : ['bad', 'Negative first-year return on invested capital.'],
+      };
+    },
+  },
+
+  /* 6. FIX & FLIP ---------------------------------------------- */
+  {
+    id: 'flip', title: 'Fix & Flip Profit', icon: ICONS.flip, cat: 'Strategy',
+    subtitle: 'Project profit and the 70% rule max offer for a house flip.',
+    fields: [
+      { id: 'f_arv', label: 'After-repair value (ARV)', pre: '$', v: 320000 },
+      { id: 'f_buy', label: 'Purchase price', pre: '$', v: 180000 },
+      { id: 'f_rehab', label: 'Rehab budget', pre: '$', v: 55000 },
+      { id: 'f_hold', label: 'Holding costs', pre: '$', v: 9000, hint: 'taxes, insurance, utilities, loan' },
+      { id: 'f_buycost', label: 'Buying costs', pre: '$', v: 4000 },
+      { id: 'f_sellpct', label: 'Selling costs', post: '%', v: 8, hint: 'agent, closing, staging' },
+    ],
+    compute() {
+      const arv = num('f_arv');
+      const sellCost = arv * (num('f_sellpct') / 100);
+      const totalCost = num('f_buy') + num('f_rehab') + num('f_hold') + num('f_buycost') + sellCost;
+      const profit = arv - totalCost;
+      const roi = (profit / (num('f_buy') + num('f_rehab') + num('f_hold') + num('f_buycost'))) * 100;
+      const maxOffer = arv * 0.7 - num('f_rehab'); // 70% rule
+      return {
+        heroLabel: 'Projected profit', heroValue: fmtUSD(profit), heroClass: profit >= 0 ? 'pos' : 'neg',
+        heroSub: `${fmtPct(roi)} return on cost`,
+        rows: [
+          ['Selling costs', fmtUSD(sellCost)],
+          ['Total project cost', fmtUSD(totalCost)],
+          ['70% rule max offer', fmtUSD(maxOffer), 'total'],
+        ],
+        verdict: num('f_buy') <= maxOffer
+          ? ['good', `Your purchase price is within the 70% rule (max ${fmtUSD(maxOffer)}).`]
+          : ['warn', `Purchase price exceeds the 70% rule max of ${fmtUSD(maxOffer)}. Tighten the numbers.`],
+      };
+    },
+  },
+
+  /* 7. RENT VS BUY --------------------------------------------- */
+  {
+    id: 'rentbuy', title: 'Rent vs. Buy', icon: ICONS.rentbuy, cat: 'Strategy',
+    subtitle: 'Compare the total cost of buying vs. renting over your expected time horizon.',
+    fields: [
+      { id: 'b_price', label: 'Home price', pre: '$', v: 350000 },
+      { id: 'b_down', label: 'Down payment', post: '%', v: 20 },
+      { id: 'b_rate', label: 'Interest rate', post: '%', v: 6.9 },
+      { id: 'b_years', label: 'Years you\u2019ll stay', post: 'yrs', v: 7 },
+      { id: 'b_appr', label: 'Home appreciation / yr', post: '%', v: 3 },
+      { id: 'b_rent', label: 'Comparable rent / mo', pre: '$', v: 2100 },
+      { id: 'b_rentgrow', label: 'Rent growth / yr', post: '%', v: 3 },
+    ],
+    compute() {
+      const price = num('b_price'), down = price * (num('b_down') / 100), loan = price - down;
+      const years = num('b_years');
+      const pi = monthlyPI(loan, num('b_rate'), 30);
+      // Buying: down + closing(3%) + payments + upkeep(1%/yr) + tax/ins(~1.8%/yr) - equity/appreciation
+      const closing = price * 0.03;
+      const payments = pi * 12 * years;
+      const carrying = price * 0.028 * years; // tax+ins+maint approx
+      const futureValue = price * Math.pow(1 + num('b_appr') / 100, years);
+      // remaining loan balance after `years` on a 30yr loan
+      const r = num('b_rate') / 100 / 12, n = 360, k = years * 12;
+      const bal = r === 0 ? loan * (1 - k / n) : loan * (Math.pow(1 + r, n) - Math.pow(1 + r, k)) / (Math.pow(1 + r, n) - 1);
+      const equity = futureValue - bal;
+      const sellCost = futureValue * 0.07;
+      const buyNetCost = down + closing + payments + carrying - (equity - down) - (equity > 0 ? 0 : 0) + sellCost - futureValue + bal + down;
+      // simpler: net cost of owning = cash out - equity gained
+      const totalCashOut = down + closing + payments + carrying + sellCost;
+      const netBuyCost = totalCashOut - equity;
+      // Renting
+      let rentTotal = 0, monthlyRent = num('b_rent');
+      for (let y = 0; y < years; y++) { rentTotal += monthlyRent * 12; monthlyRent *= 1 + num('b_rentgrow') / 100; }
+      const diff = rentTotal - netBuyCost;
+      return {
+        heroLabel: diff >= 0 ? 'Buying saves you' : 'Renting saves you',
+        heroValue: fmtUSD(Math.abs(diff)), heroClass: diff >= 0 ? 'pos' : 'neg',
+        heroSub: `over ${years} years`,
+        rows: [
+          ['Net cost to buy', fmtUSD(netBuyCost)],
+          ['Total cost to rent', fmtUSD(rentTotal)],
+          ['Home value at exit', fmtUSD(futureValue)],
+          ['Equity built', fmtUSD(equity), 'total'],
+        ],
+        verdict: diff >= 0
+          ? ['good', `Buying comes out ahead by ${fmtUSD(Math.abs(diff))} if you stay ${years} years.`]
+          : ['warn', `Renting is cheaper by ${fmtUSD(Math.abs(diff))} over this horizon — buying may pay off if you stay longer.`],
+      };
+    },
+  },
+
+  /* 8. AIRBNB / STR ESTIMATOR ---------------------------------- */
+  {
+    id: 'str', title: 'Airbnb / STR Estimator', icon: ICONS.str, cat: 'Short-Term Rental',
+    subtitle: 'Project short-term rental revenue and net cash flow from nightly rate and occupancy.',
+    fields: [
+      { id: 's_rate', label: 'Average nightly rate', pre: '$', v: 165 },
+      { id: 's_occ', label: 'Occupancy rate', post: '%', v: 62 },
+      { id: 's_clean', label: 'Cleaning fee / stay', pre: '$', v: 90 },
+      { id: 's_los', label: 'Avg length of stay', post: 'nights', v: 3 },
+      { id: 's_mgmt', label: 'Mgmt + platform fees', post: '%', v: 18, hint: 'of revenue' },
+      { id: 's_fixed', label: 'Fixed costs / mo', pre: '$', v: 1900, hint: 'mortgage, utilities, supplies' },
+    ],
+    compute() {
+      const bookedNights = 365 * (num('s_occ') / 100);
+      const rentalRev = bookedNights * num('s_rate');
+      const stays = bookedNights / Math.max(num('s_los'), 1);
+      const cleanRev = stays * num('s_clean'); // pass-through, roughly offsets cleaning cost
+      const grossRev = rentalRev + cleanRev;
+      const mgmt = grossRev * (num('s_mgmt') / 100);
+      const cleanCost = cleanRev; // assume cleaning cost ≈ cleaning fee
+      const fixed = num('s_fixed') * 12;
+      const net = grossRev - mgmt - cleanCost - fixed;
+      return {
+        heroLabel: 'Net annual cash flow', heroValue: fmtUSD(net), heroClass: net >= 0 ? 'pos' : 'neg',
+        heroSub: `${fmtUSD(grossRev)} gross revenue`,
+        rows: [
+          ['Booked nights / yr', Math.round(bookedNights).toLocaleString()],
+          ['Rental revenue', fmtUSD(rentalRev)],
+          ['Mgmt + platform fees', '-' + fmtUSD(mgmt)],
+          ['Fixed costs', '-' + fmtUSD(fixed)],
+          ['Net monthly cash flow', fmtUSD(net / 12), 'total'],
+        ],
+        verdict: net >= 0
+          ? ['good', 'Positive STR cash flow at this occupancy and rate.']
+          : ['bad', 'Negative cash flow — raise rate/occupancy or cut fixed costs.'],
+      };
+    },
+  },
+
+  /* 9. BRRRR --------------------------------------------------- */
+  {
+    id: 'brrrr', title: 'BRRRR Calculator', icon: ICONS.brrrr, cat: 'Strategy',
+    subtitle: 'Buy, Rehab, Rent, Refinance, Repeat — see how much cash you pull back out after the refi.',
+    fields: [
+      { id: 'br_buy', label: 'Purchase price', pre: '$', v: 150000 },
+      { id: 'br_rehab', label: 'Rehab budget', pre: '$', v: 45000 },
+      { id: 'br_closing', label: 'Closing + holding costs', pre: '$', v: 8000 },
+      { id: 'br_arv', label: 'After-repair value (ARV)', pre: '$', v: 275000 },
+      { id: 'br_ltv', label: 'Refinance LTV', post: '%', v: 75, hint: 'cash-out loan-to-value' },
+      { id: 'br_rate', label: 'New loan rate', post: '%', v: 7.2 },
+      { id: 'br_term', label: 'New loan term', post: 'yrs', v: 30 },
+      { id: 'br_rent', label: 'Monthly rent', pre: '$', v: 2100 },
+      { id: 'br_op', label: 'Operating expenses / mo', pre: '$', v: 650, hint: 'excl. new mortgage' },
+    ],
+    compute() {
+      const allIn = num('br_buy') + num('br_rehab') + num('br_closing');
+      const newLoan = num('br_arv') * (num('br_ltv') / 100);
+      const cashLeft = allIn - newLoan; // capital left in the deal after refi
+      const pulledOut = Math.min(newLoan, allIn); // cash recovered (capped at what you put in)
+      const pi = monthlyPI(newLoan, num('br_rate'), num('br_term'));
+      const cashFlowMo = num('br_rent') - num('br_op') - pi;
+      const annualCF = cashFlowMo * 12;
+      const coc = cashLeft > 0 ? (annualCF / cashLeft) * 100 : Infinity;
+      const infinite = cashLeft <= 0;
+      return {
+        heroLabel: 'Cash left in deal', heroValue: infinite ? '$0' : fmtUSD(cashLeft),
+        heroClass: infinite ? 'pos' : (cashLeft < num('br_buy') * 0.15 ? 'pos' : ''),
+        heroSub: infinite ? 'Full BRRRR — 100% of capital recovered' : `${fmtUSD(pulledOut)} pulled back out`,
+        rows: [
+          ['All-in cost', fmtUSD(allIn)],
+          ['New refinance loan (' + num('br_ltv') + '% LTV)', fmtUSD(newLoan)],
+          ['New monthly mortgage', fmtUSD(pi)],
+          ['Monthly cash flow', fmtUSD(cashFlowMo)],
+          ['Annual cash flow', fmtUSD(annualCF)],
+          [infinite ? 'Cash-on-cash return' : 'Cash-on-cash on capital left', infinite ? '∞ (infinite)' : fmtPct(coc), 'total'],
+        ],
+        verdict: infinite
+          ? ['good', 'Infinite return — the refinance returns all your invested cash. Textbook BRRRR.']
+          : cashLeft <= num('br_buy') * 0.15
+            ? ['good', `Strong BRRRR — you recover most of your capital and keep ${fmtUSD(cashLeft)} in the deal.`]
+            : ['warn', `You'd leave ${fmtUSD(cashLeft)} trapped. Push ARV up, costs down, or negotiate a higher LTV.`],
+      };
+    },
+  },
+
+  /* 10. REFINANCE ---------------------------------------------- */
+  {
+    id: 'refi', title: 'Refinance Calculator', icon: ICONS.refi, cat: 'Financing',
+    subtitle: 'Compare your current loan to a new one, including cash-out, and find your break-even point.',
+    fields: [
+      { id: 'rf_bal', label: 'Current loan balance', pre: '$', v: 260000 },
+      { id: 'rf_oldrate', label: 'Current rate', post: '%', v: 7.8 },
+      { id: 'rf_oldpi', label: 'Current payment (P&I)', pre: '$', v: 1955, hint: 'principal & interest only' },
+      { id: 'rf_newrate', label: 'New rate', post: '%', v: 6.2 },
+      { id: 'rf_newterm', label: 'New term', post: 'yrs', v: 30 },
+      { id: 'rf_cashout', label: 'Cash out', pre: '$', v: 0, hint: 'extra borrowed' },
+      { id: 'rf_cost', label: 'Closing costs', pre: '$', v: 5500 },
+    ],
+    compute() {
+      const newLoan = num('rf_bal') + num('rf_cashout');
+      const newPI = monthlyPI(newLoan, num('rf_newrate'), num('rf_newterm'));
+      const oldPI = num('rf_oldpi');
+      const save = oldPI - newPI;
+      const breakeven = save > 0 ? num('rf_cost') / save : Infinity;
+      return {
+        heroLabel: save >= 0 ? 'Monthly savings' : 'Monthly increase',
+        heroValue: fmtUSD(Math.abs(save)), heroClass: save >= 0 ? 'pos' : 'neg',
+        heroSub: isFinite(breakeven) ? `Break-even in ${breakeven.toFixed(1)} months` : 'No monthly savings',
+        rows: [
+          ['New loan amount', fmtUSD(newLoan)],
+          ['New payment (P&I)', fmtUSD(newPI)],
+          ['Current payment (P&I)', fmtUSD(oldPI)],
+          ['Closing costs', fmtUSD(num('rf_cost'))],
+          ['Break-even', isFinite(breakeven) ? breakeven.toFixed(1) + ' months' : '—', 'total'],
+        ],
+        verdict: save <= 0
+          ? ['bad', 'The new loan costs more per month — refinancing only makes sense for cash-out or a shorter term here.']
+          : breakeven <= 24
+            ? ['good', `You recoup closing costs in ${breakeven.toFixed(1)} months — a strong refinance if you'll keep the property longer than that.`]
+            : ['warn', `Break-even is ${breakeven.toFixed(1)} months. Worth it only if you'll hold the loan well past that.`],
+      };
+    },
+  },
+
+  /* 11. PROPERTY TAX PRORATION --------------------------------- */
+  {
+    id: 'proration', title: 'Property Tax Proration', icon: ICONS.tax, cat: 'Closing',
+    subtitle: 'Split the annual property tax fairly between buyer and seller based on the closing date.',
+    fields: [
+      { id: 'pt_annual', label: 'Annual property tax', pre: '$', v: 4200 },
+      { id: 'pt_close', label: 'Days owned by seller', post: 'days', v: 208, hint: 'from start of tax year to closing' },
+      { id: 'pt_paid', label: 'Tax already paid by seller', pre: '$', v: 0, hint: 'if paid in advance' },
+    ],
+    compute() {
+      const annual = num('pt_annual');
+      const daily = annual / 365;
+      const sellerDays = Math.min(Math.max(num('pt_close'), 0), 365);
+      const buyerDays = 365 - sellerDays;
+      const sellerShare = daily * sellerDays;
+      const buyerShare = daily * buyerDays;
+      const paid = num('pt_paid');
+      // If seller paid in advance, buyer credits seller for the buyer's portion already covered
+      const settlement = paid > 0 ? paid - sellerShare : sellerShare;
+      const settleLabel = paid > 0
+        ? (settlement >= 0 ? 'Buyer credits seller' : 'Seller credits buyer')
+        : 'Seller owes (credit to buyer)';
+      return {
+        heroLabel: settleLabel, heroValue: fmtUSD(Math.abs(settlement), 2),
+        heroSub: `At closing settlement`,
+        rows: [
+          ['Daily tax rate', fmtUSD(daily, 2)],
+          [`Seller's share (${sellerDays} days)`, fmtUSD(sellerShare, 2)],
+          [`Buyer's share (${buyerDays} days)`, fmtUSD(buyerShare, 2)],
+          ['Tax already paid by seller', fmtUSD(paid, 2)],
+          ['Net settlement', fmtUSD(Math.abs(settlement), 2), 'total'],
+        ],
+        verdict: ['warn', 'This is a standard 365-day proration. Your title company may use a 360-day or paid-in-arrears method — always confirm with the closing statement.'],
+      };
+    },
+  },
+
+  /* 12. 1031 EXCHANGE ------------------------------------------ */
+  {
+    id: 'exchange', title: '1031 Exchange Calculator', icon: ICONS.exch, cat: 'Strategy',
+    subtitle: 'Estimate the capital gains tax you can defer with a like-kind exchange — and your deadlines.',
+    fields: [
+      { id: 'ex_sale', label: 'Sale price', pre: '$', v: 600000 },
+      { id: 'ex_basis', label: 'Adjusted cost basis', pre: '$', v: 320000, hint: 'purchase + improvements − depreciation' },
+      { id: 'ex_deprec', label: 'Depreciation taken', pre: '$', v: 90000 },
+      { id: 'ex_selling', label: 'Selling costs', pre: '$', v: 42000, hint: 'agent, closing' },
+      { id: 'ex_cgrate', label: 'Capital gains rate', post: '%', v: 15, hint: 'federal long-term' },
+      { id: 'ex_state', label: 'State tax rate', post: '%', v: 5 },
+    ],
+    compute() {
+      const netSale = num('ex_sale') - num('ex_selling');
+      const totalGain = netSale - num('ex_basis');
+      const deprec = Math.min(num('ex_deprec'), Math.max(totalGain, 0));
+      const capGain = Math.max(totalGain - deprec, 0);
+      const deprecTax = deprec * 0.25; // depreciation recapture at 25%
+      const capTax = capGain * (num('ex_cgrate') / 100);
+      const stateTax = Math.max(totalGain, 0) * (num('ex_state') / 100);
+      const totalDeferred = deprecTax + capTax + stateTax;
+      return {
+        heroLabel: 'Tax deferred with 1031', heroValue: fmtUSD(totalDeferred), heroClass: 'pos',
+        heroSub: `${fmtUSD(totalGain)} total gain sheltered`,
+        rows: [
+          ['Net sale proceeds', fmtUSD(netSale)],
+          ['Total capital gain', fmtUSD(totalGain)],
+          ['Depreciation recapture (25%)', fmtUSD(deprecTax)],
+          ['Federal capital gains tax', fmtUSD(capTax)],
+          ['State tax', fmtUSD(stateTax)],
+          ['Total tax deferred', fmtUSD(totalDeferred), 'total'],
+        ],
+        verdict: ['good', 'Deadlines: identify replacement property within 45 days and close within 180 days of the sale. Reinvest all proceeds and match or exceed your debt to defer the full amount — any leftover cash or reduced debt is taxable “boot.”'],
+      };
+    },
+  },
+
+  /* 13. DSCR LOAN ---------------------------------------------- */
+  {
+    id: 'dscr', title: 'DSCR Loan Calculator', icon: ICONS.dscr, cat: 'Financing',
+    subtitle: 'Debt Service Coverage Ratio — the metric investor lenders use to qualify a rental with no income docs.',
+    fields: [
+      { id: 'd_rent', label: 'Gross monthly rent', pre: '$', v: 2400 },
+      { id: 'd_other', label: 'Other monthly income', pre: '$', v: 0 },
+      { id: 'd_loan', label: 'Loan amount', pre: '$', v: 240000 },
+      { id: 'd_rate', label: 'Interest rate', post: '%', v: 7.5 },
+      { id: 'd_term', label: 'Loan term', post: 'yrs', v: 30 },
+      { id: 'd_tax', label: 'Property tax / mo', pre: '$', v: 300 },
+      { id: 'd_ins', label: 'Insurance / mo', pre: '$', v: 130 },
+      { id: 'd_hoa', label: 'HOA / mo', pre: '$', v: 0 },
+    ],
+    compute() {
+      const income = num('d_rent') + num('d_other');
+      const pi = monthlyPI(num('d_loan'), num('d_rate'), num('d_term'));
+      const piti = pi + num('d_tax') + num('d_ins') + num('d_hoa');
+      const dscr = piti > 0 ? income / piti : 0;
+      let vClass = 'warn', vText = 'Marginal — many DSCR lenders want at least 1.0–1.20 to approve.';
+      if (dscr >= 1.25) { vClass = 'good'; vText = 'Strong DSCR — comfortably qualifies with most investor lenders and often the best pricing.'; }
+      else if (dscr < 1.0) { vClass = 'bad'; vText = 'Below 1.0 — the rent doesn’t cover the debt. Expect a larger down payment or a decline.'; }
+      return {
+        heroLabel: 'DSCR', heroValue: dscr.toFixed(2) + '×', heroClass: dscr >= 1.2 ? 'pos' : (dscr < 1 ? 'neg' : ''),
+        heroSub: `${fmtUSD(income)} income vs ${fmtUSD(piti)} debt`,
+        rows: [
+          ['Monthly income', fmtUSD(income)],
+          ['Principal & interest', fmtUSD(pi)],
+          ['Taxes + insurance + HOA', fmtUSD(num('d_tax') + num('d_ins') + num('d_hoa'))],
+          ['Total PITIA payment', fmtUSD(piti)],
+          ['Debt service coverage ratio', dscr.toFixed(2) + '×', 'total'],
+        ],
+        verdict: [vClass, vText],
+      };
+    },
+  },
+
+  /* 14. WHOLESALE / ASSIGNMENT FEE ----------------------------- */
+  {
+    id: 'wholesale', title: 'Wholesale / Assignment Fee', icon: ICONS.whole, cat: 'Strategy',
+    subtitle: 'Find your max allowable offer and the assignment fee spread you can lock into a wholesale deal.',
+    fields: [
+      { id: 'w_arv', label: 'After-repair value (ARV)', pre: '$', v: 250000 },
+      { id: 'w_rehab', label: 'Estimated rehab', pre: '$', v: 40000 },
+      { id: 'w_pct', label: 'Investor buy rule', post: '%', v: 70, hint: 'of ARV your buyer expects' },
+      { id: 'w_fee', label: 'Your assignment fee', pre: '$', v: 12000 },
+      { id: 'w_contract', label: 'Your contract price', pre: '$', v: 120000, hint: 'what you agreed with seller' },
+    ],
+    compute() {
+      const mao = num('w_arv') * (num('w_pct') / 100) - num('w_rehab'); // max buyer pays
+      const yourMax = mao - num('w_fee'); // max you can offer seller and still make your fee
+      const buyerPrice = num('w_contract') + num('w_fee'); // what your end buyer pays
+      const spread = mao - num('w_contract'); // room between your contract and buyer's MAO
+      const feasible = buyerPrice <= mao;
+      return {
+        heroLabel: 'Your assignment fee', heroValue: fmtUSD(num('w_fee')), heroClass: feasible ? 'pos' : 'neg',
+        heroSub: feasible ? `Buyer pays ${fmtUSD(buyerPrice)} (under ${fmtUSD(mao)} MAO)` : `Buyer price exceeds MAO of ${fmtUSD(mao)}`,
+        rows: [
+          ['Buyer’s max allowable offer (MAO)', fmtUSD(mao)],
+          ['Max you should offer seller', fmtUSD(yourMax)],
+          ['Your contract price', fmtUSD(num('w_contract'))],
+          ['End buyer pays', fmtUSD(buyerPrice)],
+          ['Deal spread', fmtUSD(spread), 'total'],
+        ],
+        verdict: feasible
+          ? ['good', `This works — your buyer pays ${fmtUSD(buyerPrice)}, still at or below their ${fmtUSD(mao)} max, and you keep ${fmtUSD(num('w_fee'))}.`]
+          : ['bad', `The numbers are too tight — buyer’s cost of ${fmtUSD(buyerPrice)} exceeds their MAO. Renegotiate the contract down to ${fmtUSD(yourMax)} or lower your fee.`],
+      };
+    },
+  },
+
+  /* 15. SELLER NET PROCEEDS ------------------------------------ */
+  {
+    id: 'proceeds', title: 'Seller Net Proceeds', icon: ICONS.net, cat: 'Closing',
+    subtitle: 'See exactly what you’ll walk away with after paying off the loan and all selling costs.',
+    fields: [
+      { id: 'sp_price', label: 'Sale price', pre: '$', v: 400000 },
+      { id: 'sp_loan', label: 'Mortgage payoff', pre: '$', v: 230000 },
+      { id: 'sp_agent', label: 'Agent commission', post: '%', v: 5.5 },
+      { id: 'sp_closing', label: 'Seller closing costs', post: '%', v: 1.5, hint: 'title, transfer, escrow' },
+      { id: 'sp_repairs', label: 'Repairs / concessions', pre: '$', v: 3000 },
+      { id: 'sp_other', label: 'Other payoffs / liens', pre: '$', v: 0 },
+    ],
+    compute() {
+      const price = num('sp_price');
+      const agent = price * (num('sp_agent') / 100);
+      const closing = price * (num('sp_closing') / 100);
+      const totalCosts = agent + closing + num('sp_repairs') + num('sp_other') + num('sp_loan');
+      const net = price - totalCosts;
+      const costPct = price > 0 ? ((agent + closing + num('sp_repairs') + num('sp_other')) / price) * 100 : 0;
+      return {
+        heroLabel: 'Net proceeds to seller', heroValue: fmtUSD(net), heroClass: net >= 0 ? 'pos' : 'neg',
+        heroSub: `${fmtPct(costPct)} of price in selling costs`,
+        rows: [
+          ['Agent commission', '-' + fmtUSD(agent)],
+          ['Closing costs', '-' + fmtUSD(closing)],
+          ['Repairs / concessions', '-' + fmtUSD(num('sp_repairs'))],
+          ['Mortgage payoff', '-' + fmtUSD(num('sp_loan'))],
+          ['Net proceeds', fmtUSD(net), 'total'],
+        ],
+        verdict: net >= 0
+          ? ['good', `You’d walk away with ${fmtUSD(net)} before capital gains tax. Consider a 1031 exchange if this is an investment property.`]
+          : ['bad', 'A short sale situation — costs and payoff exceed the sale price. You’d need to bring cash to closing.'],
+      };
+    },
+  },
+
+  /* 16. DEPRECIATION SCHEDULE ---------------------------------- */
+  {
+    id: 'depreciation', title: 'Depreciation Calculator', icon: ICONS.deprec, cat: 'Analysis',
+    subtitle: 'Estimate your annual depreciation deduction and the tax it shelters on a rental property.',
+    fields: [
+      { id: 'dp_price', label: 'Purchase price', pre: '$', v: 300000 },
+      { id: 'dp_land', label: 'Land value', post: '%', v: 20, hint: 'land is not depreciable' },
+      { id: 'dp_improve', label: 'Capital improvements', pre: '$', v: 0 },
+      { id: 'dp_type', label: 'Property type', v: 'residential', select: [['residential', 'Residential (27.5 yrs)'], ['commercial', 'Commercial (39 yrs)']] },
+      { id: 'dp_bracket', label: 'Your tax bracket', post: '%', v: 24 },
+    ],
+    compute() {
+      const price = num('dp_price');
+      const building = price * (1 - num('dp_land') / 100) + num('dp_improve');
+      const life = val('dp_type') === 'commercial' ? 39 : 27.5;
+      const annual = building / life;
+      const monthly = annual / 12;
+      const taxSaved = annual * (num('dp_bracket') / 100);
+      return {
+        heroLabel: 'Annual depreciation', heroValue: fmtUSD(annual), heroClass: 'pos',
+        heroSub: `${fmtUSD(taxSaved)} / yr in tax savings`,
+        rows: [
+          ['Depreciable basis (building)', fmtUSD(building)],
+          ['Recovery period', life + ' years'],
+          ['Monthly depreciation', fmtUSD(monthly)],
+          ['Annual depreciation', fmtUSD(annual)],
+          ['Annual tax savings', fmtUSD(taxSaved), 'total'],
+        ],
+        verdict: ['good', 'This is a paper deduction — it reduces taxable rental income without costing cash. Remember it’s “recaptured” at up to 25% when you sell, unless you use a 1031 exchange.'],
+      };
+    },
+  },
+
+  /* 17. BRRRR SEASONING ---------------------------------------- */
+  {
+    id: 'seasoning', title: 'BRRRR Seasoning Timeline', icon: ICONS.season, cat: 'Strategy',
+    subtitle: 'Plan when you can refinance, and how much equity and cash-out you’ll have at the seasoning date.',
+    fields: [
+      { id: 'se_close', label: 'Purchase / close date', type: 'date', v: '2026-07-27' },
+      { id: 'se_period', label: 'Lender seasoning period', post: 'months', v: 6, hint: 'time before cash-out allowed' },
+      { id: 'se_allin', label: 'All-in cost', pre: '$', v: 200000, hint: 'purchase + rehab + holding' },
+      { id: 'se_arv', label: 'After-repair value (ARV)', pre: '$', v: 300000 },
+      { id: 'se_ltv', label: 'Cash-out LTV', post: '%', v: 75 },
+    ],
+    compute() {
+      const arv = num('se_arv');
+      const newLoan = arv * (num('se_ltv') / 100);
+      const cashOut = Math.max(newLoan - num('se_allin'), 0);
+      const equity = arv - newLoan;
+      // date math
+      const d = new Date(val('se_close') || Date.now());
+      const months = Math.round(num('se_period'));
+      const refiDate = new Date(d);
+      refiDate.setMonth(refiDate.getMonth() + months);
+      const dateStr = isNaN(refiDate) ? '—' : refiDate.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+      const trapped = Math.max(num('se_allin') - newLoan, 0);
+      return {
+        heroLabel: 'Earliest refinance date', heroValue: dateStr, heroClass: '',
+        heroSub: `${months}-month seasoning from close`,
+        rows: [
+          ['New loan at ' + num('se_ltv') + '% LTV', fmtUSD(newLoan)],
+          ['Cash pulled out (tax-free)', fmtUSD(cashOut)],
+          ['Capital left in deal', fmtUSD(trapped)],
+          ['Equity remaining after refi', fmtUSD(equity), 'total'],
+        ],
+        verdict: cashOut >= num('se_allin') * 0.9
+          ? ['good', `You can recover nearly all your capital (${fmtUSD(cashOut)}) once seasoning ends on ${dateStr}. Many lenders use ARV after 6 months; some allow delayed financing sooner.`]
+          : ['warn', `At seasoning you’d recover ${fmtUSD(cashOut)} and leave ${fmtUSD(trapped)} in the deal. Check whether your lender offers a shorter (3–month) or no-seasoning program.`],
+      };
+    },
+  },
+
+  /* 18. AMORTIZATION SCHEDULE ---------------------------------- */
+  {
+    id: 'amortization', title: 'Amortization Schedule', icon: ICONS.amort, cat: 'Financing',
+    subtitle: 'See your loan balance melt away year by year, and how much of every payment goes to interest vs. principal.',
+    fields: [
+      { id: 'am_loan', label: 'Loan amount', pre: '$', v: 300000 },
+      { id: 'am_rate', label: 'Interest rate', post: '%', v: 6.5 },
+      { id: 'am_term', label: 'Loan term', post: 'yrs', v: 30 },
+      { id: 'am_extra', label: 'Extra principal / mo', pre: '$', v: 0, hint: 'optional — pay off faster' },
+    ],
+    compute() {
+      const P0 = num('am_loan');
+      const r = num('am_rate') / 100 / 12;
+      const N = Math.round(num('am_term') * 12);
+      const extra = num('am_extra');
+      const basePay = monthlyPI(P0, num('am_rate'), num('am_term'));
+      const pay = basePay + extra;
+      let bal = P0, totalInt = 0, months = 0;
+      const balByYear = [P0], intByYear = [0];
+      let yrInt = 0;
+      const maxMonths = N + 600;
+      while (bal > 0.5 && months < maxMonths) {
+        const interest = bal * r;
+        let principal = pay - interest;
+        if (principal <= 0) { months = maxMonths; break; } // rate too high to ever amortize
+        if (principal > bal) principal = bal;
+        bal -= principal; totalInt += interest; yrInt += interest; months++;
+        if (months % 12 === 0) { balByYear.push(Math.max(bal, 0)); intByYear.push(yrInt); yrInt = 0; }
+      }
+      if (months % 12 !== 0) { balByYear.push(Math.max(bal, 0)); intByYear.push(yrInt); }
+      const payoffYears = Math.floor(months / 12), payoffMonths = months % 12;
+      const baseTotalInt = basePay * N - P0;
+      const saved = extra > 0 ? Math.max(baseTotalInt - totalInt, 0) : 0;
+      const payoffStr = `${payoffYears} yr${payoffYears !== 1 ? 's' : ''}${payoffMonths ? ' ' + payoffMonths + ' mo' : ''}`;
+      // principal-per-year series for the second line
+      const rows = [
+        ['Monthly payment (P&I)', fmtUSD(pay)],
+        ['Total interest paid', fmtUSD(totalInt)],
+        ['Total of all payments', fmtUSD(P0 + totalInt)],
+        ['Payoff time', payoffStr, 'total'],
+      ];
+      if (extra > 0) rows.splice(3, 0, ['Interest saved vs. no extra', fmtUSD(saved)]);
+      return {
+        heroLabel: 'Total interest over the loan', heroValue: fmtUSD(totalInt), heroClass: 'neg',
+        heroSub: `Paid off in ${payoffStr}`,
+        rows,
+        chart: {
+          title: 'Loan balance over time',
+          xLabels: ['Yr 0', 'Yr ' + Math.ceil(months / 12)],
+          legend: [['Remaining balance', '#0a7d55']],
+          series: [{ data: balByYear, color: '#0a7d55', fill: true }],
+        },
+        verdict: extra > 0
+          ? ['good', `Paying an extra ${fmtUSD(extra)}/mo pays the loan off in ${payoffStr} and saves you ${fmtUSD(saved)} in interest.`]
+          : ['warn', `Over the full term you’ll pay ${fmtUSD(totalInt)} in interest — ${(P0 > 0 ? (totalInt / P0 * 100) : 0).toFixed(0)}% of the amount borrowed. Add extra principal to see how much you’d save.`],
+      };
+    },
+  },
+
+  /* 19. COST SEGREGATION -------------------------------------- */
+  {
+    id: 'costseg', title: 'Cost Segregation Estimator', icon: ICONS.costseg, cat: 'Analysis',
+    subtitle: 'Estimate the first-year tax savings from accelerating depreciation with a cost-segregation study.',
+    fields: [
+      { id: 'cg_price', label: 'Purchase price', pre: '$', v: 500000 },
+      { id: 'cg_land', label: 'Land value', post: '%', v: 20, hint: 'not depreciable' },
+      { id: 'cg_accel', label: 'Reclassified to short life', post: '%', v: 25, hint: 'typ. 20–35% (5/7/15-yr)' },
+      { id: 'cg_bonus', label: 'Bonus depreciation', post: '%', v: 60, hint: '2026 phase-down rate' },
+      { id: 'cg_bracket', label: 'Your tax bracket', post: '%', v: 32 },
+    ],
+    compute() {
+      const price = num('cg_price');
+      const building = price * (1 - num('cg_land') / 100);
+      const accelBasis = building * (num('cg_accel') / 100);
+      const straightLine = building / 27.5; // normal year-1 without cost seg
+      const bonus = accelBasis * (num('cg_bonus') / 100);
+      // remainder of accel basis depreciates over ~7 yrs (approx first-year slice)
+      const remaining = accelBasis - bonus;
+      const remYr1 = remaining / 7;
+      const longLife = (building - accelBasis) / 27.5;
+      const yr1Total = bonus + remYr1 + longLife;
+      const extraDeduction = Math.max(yr1Total - straightLine, 0);
+      const taxSaved = yr1Total * (num('cg_bracket') / 100);
+      const extraSaved = extraDeduction * (num('cg_bracket') / 100);
+      return {
+        heroLabel: 'First-year tax savings', heroValue: fmtUSD(taxSaved), heroClass: 'pos',
+        heroSub: `${fmtUSD(extraSaved)} more than straight-line`,
+        rows: [
+          ['Depreciable building basis', fmtUSD(building)],
+          ['Reclassified to short life', fmtUSD(accelBasis)],
+          ['Bonus depreciation (year 1)', fmtUSD(bonus)],
+          ['Total year-1 depreciation', fmtUSD(yr1Total)],
+          ['First-year tax savings', fmtUSD(taxSaved), 'total'],
+        ],
+        verdict: extraSaved > 8000
+          ? ['good', `A cost-seg study could free up ${fmtUSD(taxSaved)} in year-one tax savings — ${fmtUSD(extraSaved)} more than normal depreciation. Studies typically cost $5k–$15k, so the payback here is strong.`]
+          : ['warn', `Estimated year-one savings of ${fmtUSD(taxSaved)}. On smaller properties the study fee ($5k–$15k) can eat the benefit — run the numbers with a specialist. Recapture applies at sale.`],
+      };
+    },
+  },
+
+  /* 20. HELOC / SECOND POSITION -------------------------------- */
+  {
+    id: 'heloc', title: 'HELOC / Second-Position', icon: ICONS.heloc, cat: 'Financing',
+    subtitle: 'See how much equity you can tap with a HELOC or second mortgage, and the interest-only payment.',
+    fields: [
+      { id: 'hl_value', label: 'Current home value', pre: '$', v: 400000 },
+      { id: 'hl_first', label: 'First mortgage balance', pre: '$', v: 220000 },
+      { id: 'hl_cltv', label: 'Max combined LTV', post: '%', v: 85, hint: 'lender cap, often 80–90%' },
+      { id: 'hl_rate', label: 'HELOC rate', post: '%', v: 8.5 },
+      { id: 'hl_draw', label: 'Amount you’ll draw', pre: '$', v: 60000 },
+    ],
+    compute() {
+      const value = num('hl_value');
+      const maxDebt = value * (num('hl_cltv') / 100);
+      const available = Math.max(maxDebt - num('hl_first'), 0);
+      const draw = Math.min(num('hl_draw'), available);
+      const ioPay = draw * (num('hl_rate') / 100) / 12;
+      const equity = value - num('hl_first');
+      const newCltv = value > 0 ? ((num('hl_first') + draw) / value) * 100 : 0;
+      const overCap = num('hl_draw') > available;
+      return {
+        heroLabel: 'Available to borrow', heroValue: fmtUSD(available), heroClass: available > 0 ? 'pos' : 'neg',
+        heroSub: `${fmtUSD(equity)} total equity · ${num('hl_cltv')}% CLTV cap`,
+        rows: [
+          ['Total equity in home', fmtUSD(equity)],
+          ['Max debt at CLTV cap', fmtUSD(maxDebt)],
+          ['Available credit line', fmtUSD(available)],
+          ['Interest-only payment (on draw)', fmtUSD(ioPay)],
+          ['New combined LTV', fmtPct(newCltv), 'total'],
+        ],
+        verdict: overCap
+          ? ['bad', `Your requested ${fmtUSD(num('hl_draw'))} exceeds the ${fmtUSD(available)} available at an ${num('hl_cltv')}% CLTV cap. Draw less or find a lender allowing higher CLTV.`]
+          : ['good', `You can draw ${fmtUSD(draw)} at roughly ${fmtUSD(ioPay)}/mo interest-only. HELOCs have variable rates — stress-test the payment a few points higher before relying on it for a deal.`],
+      };
+    },
+  },
+
+  /* 21. SYNDICATION / WATERFALL ------------------------------- */
+  {
+    id: 'waterfall', title: 'Syndication Waterfall', icon: ICONS.waterfall, cat: 'Strategy',
+    subtitle: 'Split profits between limited partners and the sponsor using a preferred return plus a promote.',
+    fields: [
+      { id: 'wf_equity', label: 'Total equity raised', pre: '$', v: 1000000 },
+      { id: 'wf_lp', label: 'LP share of equity', post: '%', v: 90, hint: 'sponsor co-invests the rest' },
+      { id: 'wf_profit', label: 'Total profit to split', pre: '$', v: 400000, hint: 'over the hold' },
+      { id: 'wf_years', label: 'Hold period', post: 'yrs', v: 5 },
+      { id: 'wf_pref', label: 'Preferred return', post: '%', v: 8, hint: 'annual, to LPs first' },
+      { id: 'wf_promote', label: 'Sponsor promote', post: '%', v: 20, hint: 'split above the pref' },
+    ],
+    compute() {
+      const equity = num('wf_equity');
+      const lpEquity = equity * (num('wf_lp') / 100);
+      const profit = num('wf_profit');
+      const years = num('wf_years');
+      // Tier 1: preferred return to LPs (simple, non-compounded)
+      const prefOwed = lpEquity * (num('wf_pref') / 100) * years;
+      const prefPaid = Math.min(prefOwed, profit);
+      // Tier 2: remaining profit split by promote
+      const residual = Math.max(profit - prefPaid, 0);
+      const promote = num('wf_promote') / 100;
+      const lpShareResidual = num('wf_lp') / 100; // LPs keep their equity % of residual, minus promote
+      const sponsorPromote = residual * promote;
+      const afterPromote = residual - sponsorPromote;
+      const lpResidual = afterPromote * lpShareResidual;
+      const sponsorResidual = afterPromote * (1 - lpShareResidual) + sponsorPromote;
+      const lpTotal = prefPaid + lpResidual;
+      const sponsorTotal = sponsorResidual;
+      const lpMultiple = lpEquity > 0 ? (lpEquity + lpTotal) / lpEquity : 0;
+      const lpAnnual = years > 0 && lpEquity > 0 ? (lpTotal / lpEquity / years) * 100 : 0;
+      return {
+        heroLabel: 'LP total profit', heroValue: fmtUSD(lpTotal), heroClass: 'pos',
+        heroSub: `${lpMultiple.toFixed(2)}× equity multiple · ~${lpAnnual.toFixed(1)}%/yr`,
+        rows: [
+          ['Preferred return to LPs', fmtUSD(prefPaid)],
+          ['Residual profit split', fmtUSD(residual)],
+          ['Sponsor promote', fmtUSD(sponsorPromote)],
+          ['LP total take', fmtUSD(lpTotal)],
+          ['Sponsor total take', fmtUSD(sponsorTotal), 'total'],
+        ],
+        verdict: prefPaid < prefOwed
+          ? ['warn', `Profit didn’t fully cover the ${fmtUSD(prefOwed)} preferred return, so LPs take everything and the sponsor earns no promote. In a real deal any unpaid pref usually accrues.`]
+          : ['good', `LPs earn ${fmtUSD(lpTotal)} (${lpMultiple.toFixed(2)}× their money) and the sponsor earns ${fmtUSD(sponsorTotal)} via the ${num('wf_promote')}% promote. This is a simplified single-tier waterfall — real deals often add IRR hurdles.`],
+      };
+    },
+  },
+];
+
+/* ============================================================
+   RENDERING
+   ============================================================ */
+const app = document.getElementById('app');
+const home = document.getElementById('home');
+const grid = document.getElementById('calcGrid');
+const viewHost = document.getElementById('calcViews');
+
+function iconSVG(path, size = 22) {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${path}</svg>`;
+}
+
+// Home grid cards
+grid.innerHTML = CALCS.map(c => `
+  <button class="calc-card" data-goto="${c.id}" aria-label="Open ${c.title}">
+    <span class="ic">${iconSVG(c.icon)}</span>
+    <span class="cat">${c.cat}</span>
+    <h3>${c.title}</h3>
+    <p>${c.subtitle}</p>
+    <span class="go">Open calculator ${iconSVG('<path d="M5 12h14M13 6l6 6-6 6"/>', 16)}</span>
+  </button>`).join('');
+
+// Build each calculator view
+viewHost.innerHTML = CALCS.map(c => {
+  const fields = c.fields.map(f => {
+    const hint = f.hint ? `<span class="hint">${f.hint}</span>` : '';
+    let control;
+    if (f.select) {
+      const opts = f.select.map(([v, l]) => `<option value="${v}"${v === f.v ? ' selected' : ''}>${l}</option>`).join('');
+      control = `<div class="input-wrap"><select id="${f.id}" class="select">${opts}</select></div>`;
+    } else if (f.type === 'date') {
+      control = `<div class="input-wrap"><input type="date" id="${f.id}" value="${f.v}" class="datein"></div>`;
+    } else {
+      const pre = f.pre ? `<span class="affix pre">${f.pre}</span>` : '';
+      const post = f.post ? `<span class="affix post">${f.post}</span>` : '';
+      const cls = (f.pre ? 'has-pre ' : '') + (f.post ? 'has-post' : '');
+      control = `<div class="input-wrap">${pre}<input type="text" inputmode="decimal" id="${f.id}" value="${f.v}" class="${cls}">${post}</div>`;
+    }
+    return `<div class="field">
+      <label for="${f.id}">${f.label}${hint}</label>
+      ${control}
+    </div>`;
+  }).join('');
+
+  return `<section class="calc-view" id="view-${c.id}" aria-labelledby="h-${c.id}">
+    <button class="back-link" data-goto="home">${iconSVG('<path d="M19 12H5M11 18l-6-6 6-6"/>', 16)} All calculators</button>
+    <div class="calc-header">
+      <h1 id="h-${c.id}">${c.title}</h1>
+      <p>${c.subtitle}</p>
+    </div>
+    <div class="calc-layout">
+      <div class="calc-panel">
+        <h2>Inputs</h2>
+        ${fields}
+      </div>
+      <div class="results">
+        <div class="result-hero">
+          <div class="label" id="rl-${c.id}"></div>
+          <div class="value" id="rv-${c.id}"></div>
+          <div class="sub" id="rs-${c.id}"></div>
+        </div>
+        <div class="result-rows" id="rr-${c.id}"></div>
+        <div class="chart-wrap hidden" id="cw-${c.id}">
+          <div class="chart-title" id="ct-${c.id}"></div>
+          <canvas id="cv-${c.id}" height="200"></canvas>
+          <div class="chart-legend" id="cl-${c.id}"></div>
+        </div>
+        <div id="vd-${c.id}"></div>
+      </div>
+    </div>
+    <div class="ad-slot">Advertisement</div>
+    <div class="explainer" id="ex-${c.id}"></div>
+  </section>`;
+}).join('');
+
+/* ---------- live compute + bind ---------- */
+function render(c) {
+  const res = c.compute();
+  document.getElementById('rl-' + c.id).textContent = res.heroLabel;
+  const vEl = document.getElementById('rv-' + c.id);
+  vEl.textContent = res.heroValue;
+  vEl.className = 'value ' + (res.heroClass || '');
+  document.getElementById('rs-' + c.id).textContent = res.heroSub || '';
+  document.getElementById('rr-' + c.id).innerHTML = res.rows.map(r =>
+    `<div class="result-row ${r[2] || ''}"><span class="k">${r[0]}</span><span class="v">${r[1]}</span></div>`).join('');
+  const vd = document.getElementById('vd-' + c.id);
+  vd.innerHTML = res.verdict
+    ? `<div class="verdict ${res.verdict[0]}">${iconSVG('<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>', 18)}<span>${res.verdict[1]}</span></div>`
+    : '';
+  const cw = document.getElementById('cw-' + c.id);
+  if (res.chart) {
+    cw.classList.remove('hidden');
+    document.getElementById('ct-' + c.id).textContent = res.chart.title || '';
+    document.getElementById('cl-' + c.id).innerHTML = (res.chart.legend || []).map(l =>
+      `<span class="lg"><i style="background:${l[1]}"></i>${l[0]}</span>`).join('');
+    drawChart('cv-' + c.id, res.chart);
+  } else {
+    cw.classList.add('hidden');
+  }
+}
+
+/* ---------- canvas chart (multi-series line/area) ---------- */
+function drawChart(canvasId, chart) {
+  const cv = document.getElementById(canvasId);
+  if (!cv) return;
+  const cssW = cv.clientWidth || cv.parentElement.clientWidth || 360;
+  const cssH = 200;
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = cssW * dpr; cv.height = cssH * dpr;
+  cv.style.height = cssH + 'px';
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cssW, cssH);
+  const cs = getComputedStyle(document.body);
+  const gridCol = cs.getPropertyValue('--color-divider').trim() || '#e5e7eb';
+  const textCol = cs.getPropertyValue('--color-text-faint').trim() || '#94a3b8';
+  const pad = { l: 52, r: 12, t: 10, b: 24 };
+  const w = cssW - pad.l - pad.r, h = cssH - pad.t - pad.b;
+  const series = chart.series; // [{data:[...], color, fill}]
+  const n = series[0].data.length;
+  let max = 0;
+  series.forEach(s => s.data.forEach(v => { if (v > max) max = v; }));
+  max = max === 0 ? 1 : max * 1.08;
+  const x = i => pad.l + (n <= 1 ? 0 : (i / (n - 1)) * w);
+  const y = v => pad.t + h - (v / max) * h;
+  // y gridlines + labels
+  ctx.font = '11px system-ui, sans-serif';
+  ctx.fillStyle = textCol; ctx.strokeStyle = gridCol; ctx.lineWidth = 1;
+  const ticks = 4;
+  for (let i = 0; i <= ticks; i++) {
+    const val = (max / ticks) * i;
+    const yy = y(val);
+    ctx.beginPath(); ctx.moveTo(pad.l, yy); ctx.lineTo(pad.l + w, yy); ctx.stroke();
+    const lbl = val >= 1000 ? '$' + Math.round(val / 1000) + 'k' : '$' + Math.round(val);
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    ctx.fillText(lbl, pad.l - 8, yy);
+  }
+  // x labels (first/last)
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  if (chart.xLabels) {
+    ctx.fillText(chart.xLabels[0], x(0), pad.t + h + 6);
+    ctx.fillText(chart.xLabels[1], x(n - 1), pad.t + h + 6);
+  }
+  // series
+  series.forEach(s => {
+    ctx.beginPath();
+    s.data.forEach((v, i) => { const px = x(i), py = y(v); i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py); });
+    if (s.fill) {
+      ctx.lineTo(x(n - 1), y(0)); ctx.lineTo(x(0), y(0)); ctx.closePath();
+      const grad = ctx.createLinearGradient(0, pad.t, 0, pad.t + h);
+      grad.addColorStop(0, s.color + '55'); grad.addColorStop(1, s.color + '05');
+      ctx.fillStyle = grad; ctx.fill();
+      ctx.beginPath();
+      s.data.forEach((v, i) => { const px = x(i), py = y(v); i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py); });
+    }
+    ctx.strokeStyle = s.color; ctx.lineWidth = 2; ctx.lineJoin = 'round';
+    ctx.stroke();
+  });
+}
+
+CALCS.forEach(c => {
+  c.fields.forEach(f => {
+    const el = document.getElementById(f.id);
+    el.addEventListener('input', () => render(c));
+    el.addEventListener('change', () => render(c));
+  });
+  render(c);
+  buildExplainer(c);
+});
+
+/* ---------- router ---------- */
+const PAGES = {
+  about:   { el: 'page-about',   title: 'About — REI Calc' },
+  contact: { el: 'page-contact', title: 'Contact — REI Calc' },
+  privacy: { el: 'page-privacy', title: 'Privacy Policy — REI Calc' },
+  blog:    { el: 'page-blog',    title: 'Guides & Insights — REI Calc' }
+};
+// Clean, crawlable URL slug for every route (id <-> slug). Used for pretty URLs + sitemap.
+const SLUGS = {
+  mortgage: 'mortgage-calculator', cap: 'cap-rate-calculator', coc: 'cash-on-cash-return-calculator',
+  yield: 'rental-yield-calculator', roi: 'property-roi-calculator', flip: 'fix-and-flip-calculator',
+  rentbuy: 'rent-vs-buy-calculator', str: 'airbnb-str-income-calculator', brrrr: 'brrrr-calculator',
+  refi: 'refinance-calculator', proration: 'property-tax-proration-calculator', exchange: '1031-exchange-calculator',
+  dscr: 'dscr-loan-calculator', wholesale: 'wholesale-assignment-fee-calculator', proceeds: 'seller-net-proceeds-calculator',
+  depreciation: 'depreciation-calculator', seasoning: 'brrrr-seasoning-calculator', amortization: 'amortization-schedule-calculator',
+  costseg: 'cost-segregation-calculator', heloc: 'heloc-calculator', waterfall: 'syndication-waterfall-calculator',
+  about: 'about', contact: 'contact', privacy: 'privacy-policy', blog: 'guides'
+};
+const SLUG_TO_ID = Object.fromEntries(Object.entries(SLUGS).map(([id, s]) => [s, id]));
+// Articles (loaded from articles.js) are routed by their own slug: /<article-slug>/
+const ARTS = (typeof ARTICLES !== 'undefined') ? ARTICLES : [];
+const ART_BY_SLUG = Object.fromEntries(ARTS.map(a => [a.slug, a]));
+function fmtDate(s) { try { return new Date(s + 'T00:00:00').toLocaleDateString('en-US', { year:'numeric', month:'long', day:'numeric' }); } catch(e){ return s; } }
+// Render the blog index cards
+(function renderPosts(){
+  const grid = document.getElementById('postGrid');
+  if (!grid || !ARTS.length) return;
+  grid.innerHTML = ARTS.map(a =>
+    `<a class="post-card" href="#" data-article="${a.slug}">
+      <span class="post-tag">${a.tag}</span>
+      <h3>${a.title}</h3>
+      <p>${a.dek}</p>
+      <span class="post-meta">${fmtDate(a.date)} · ${a.read}</span>
+    </a>`).join('');
+})();
+// Render a single article into the article view
+function renderArticle(slug) {
+  const a = ART_BY_SLUG[slug];
+  const box = document.getElementById('articleBody');
+  if (!a || !box) return false;
+  box.innerHTML =
+    `<span class="post-tag">${a.tag}</span>
+     <h1 id="article-h">${a.title}</h1>
+     <p class="article-meta">${fmtDate(a.date)} · ${a.read}</p>
+     ${a.body}
+     <div class="article-cta">
+       <p>Ready to run your own numbers?</p>
+       <button class="btn" data-goto="${a.calc}">Open the calculator →</button>
+     </div>`;
+  document.title = a.title + ' — REI Calc';
+  return true;
+}
+// Live production domain (drives canonical URLs). Update sitemap.xml + robots.txt to match.
+const SITE_ORIGIN = 'https://crunchrei.com';
+// Deployment root path ("/" in production, or a sub-path in preview) — from the <base> tag.
+function baseRoot() {
+  const b = document.querySelector('base');
+  if (b) { try { return new URL(b.href).pathname; } catch (e) {} }
+  return '/';
+}
+// Address-bar path for a route (respects the deployment sub-path).
+// Article routes use the raw slug; everything else uses the SLUGS map.
+function slugForRoute(id) {
+  if (ART_BY_SLUG[id]) return id;
+  return SLUGS[id] || '';
+}
+function urlFor(id) { const s = slugForRoute(id); return baseRoot() + (s ? s + '/' : ''); }
+// Canonical always points at the real production domain root (for SEO).
+function setCanonical(id) {
+  const el = document.getElementById('canonical');
+  const s = slugForRoute(id);
+  if (el) el.setAttribute('href', SITE_ORIGIN + '/' + (s ? s + '/' : ''));
+}
+function goto(id, opts) {
+  opts = opts || {};
+  document.querySelectorAll('.calc-view, .page-view').forEach(v => v.classList.remove('active'));
+  if (id === 'home') {
+    home.classList.remove('hidden');
+    document.title = 'REI Calc — Free Real Estate Investment Calculators';
+  } else if (ART_BY_SLUG[id]) {
+    home.classList.add('hidden');
+    const v = document.getElementById('page-article');
+    if (v) v.classList.add('active');
+    renderArticle(id);
+  } else if (PAGES[id]) {
+    home.classList.add('hidden');
+    const v = document.getElementById(PAGES[id].el);
+    if (v) v.classList.add('active');
+    document.title = PAGES[id].title;
+  } else {
+    home.classList.add('hidden');
+    const v = document.getElementById('view-' + id);
+    if (v) v.classList.add('active');
+    const c = CALCS.find(x => x.id === id);
+    if (c) document.title = c.title + ' — REI Calc';
+  }
+  setCanonical(id);
+  if (!opts.noPush) history.pushState({ id: id }, '', urlFor(id));
+  window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
+}
+// Resolve whatever is in the address bar (clean path OR legacy #hash) to a route id.
+function routeFromLocation() {
+  // last path segment (works at root or under a sub-path)
+  const seg = location.pathname.replace(/index\.html$/, '').replace(/^\/+|\/+$/g, '').split('/').pop();
+  if (seg && SLUG_TO_ID[seg]) return SLUG_TO_ID[seg];
+  if (seg && ART_BY_SLUG[seg]) return seg;
+  const h = location.hash.replace('#', '');
+  if (h && (CALCS.find(c => c.id === h) || PAGES[h] || ART_BY_SLUG[h])) return h;
+  return 'home';
+}
+document.addEventListener('click', e => {
+  const art = e.target.closest('[data-article]');
+  if (art) { e.preventDefault(); goto(art.getAttribute('data-article')); return; }
+  const t = e.target.closest('[data-goto]');
+  if (t) { e.preventDefault(); goto(t.getAttribute('data-goto')); }
+});
+window.addEventListener('popstate', () => goto(routeFromLocation(), { noPush: true }));
+// resolve initial URL on load (clean path or legacy hash)
+goto(routeFromLocation(), { noPush: true });
+
+/* ---------- explainer content ---------- */
+function buildExplainer(c) {
+  const E = {
+    mortgage: `<h2>How the mortgage payment is calculated</h2>
+      <p>Your monthly payment (often called PITI) combines four parts: <b>P</b>rincipal, <b>I</b>nterest, <b>T</b>axes, and <b>I</b>nsurance — plus any HOA dues.</p>
+      <div class="formula">M = P · r(1+r)^n / ((1+r)^n − 1)</div>
+      <p>Where P is the loan amount, r is the monthly interest rate, and n is the number of monthly payments. A larger down payment lowers P and can remove PMI once you cross 20% equity.</p>
+      <h3>Tips</h3><p>Compare a 15- vs 30-year term — the shorter term raises the monthly payment but slashes total interest dramatically.</p>`,
+    cap: `<h2>Understanding cap rate</h2>
+      <p>Capitalization rate is a property's <b>unleveraged</b> annual return — it ignores your mortgage, so it lets you compare deals on equal footing.</p>
+      <div class="formula">Cap Rate = Net Operating Income ÷ Purchase Price</div>
+      <p>NOI is all income minus operating expenses (taxes, insurance, management, maintenance, vacancy) but <b>before</b> debt service. Higher cap rate = more income per dollar of price, but often more risk or a less desirable location.</p>
+      <h3>Rule of thumb</h3><p>Many long-term rental investors target 5–10% depending on the market. Prime coastal cities run lower; cash-flow markets run higher.</p>`,
+    coc: `<h2>Cash-on-cash return explained</h2>
+      <p>This is the return on the <b>actual cash</b> you put into a deal — the number that matters most when you use financing.</p>
+      <div class="formula">CoC = Annual Pre-Tax Cash Flow ÷ Total Cash Invested</div>
+      <p>Cash invested includes your down payment, closing costs, and any upfront rehab. Cash flow is rent minus vacancy, operating expenses, and mortgage.</p>
+      <h3>Rule of thumb</h3><p>Many investors look for 8%+ cash-on-cash, though this varies by market and strategy.</p>`,
+    yield: `<h2>Gross vs. net rental yield</h2>
+      <p>Rental yield is a fast screening tool for income properties.</p>
+      <div class="formula">Gross Yield = Annual Rent ÷ Property Value<br>Net Yield = (Annual Rent − Expenses) ÷ Property Value</div>
+      <p>Gross yield ignores costs, so always check net yield before making an offer. Use it to shortlist, then run a full cash-on-cash analysis.</p>`,
+    roi: `<h2>Total return on investment</h2>
+      <p>Real estate pays you in more than one way. True ROI blends all of them:</p>
+      <div class="formula">ROI = (Cash Flow + Appreciation + Loan Paydown) ÷ Cash Invested</div>
+      <p><b>Cash flow</b> is money in your pocket now. <b>Appreciation</b> is the property gaining value. <b>Loan paydown</b> is equity you build as tenants pay down your mortgage. Together they can far exceed cash flow alone.</p>`,
+    flip: `<h2>The 70% rule for flipping</h2>
+      <p>Flippers use a quick guardrail to avoid overpaying:</p>
+      <div class="formula">Max Offer = (ARV × 0.70) − Rehab Costs</div>
+      <p>ARV is the after-repair value — what the home sells for once renovated. The 30% buffer covers holding costs, selling costs, and profit. Always confirm ARV with recent comparable sales.</p>
+      <h3>Watch out for</h3><p>Rehab overruns and long holding times are the two biggest profit killers. Pad both estimates.</p>`,
+    rentbuy: `<h2>When does buying beat renting?</h2>
+      <p>Buying has large upfront costs (down payment, closing) and exit costs (agent + closing when you sell). The longer you stay, the more those costs spread out and the more equity and appreciation you capture.</p>
+      <p>This calculator compares the <b>net cost of owning</b> (all cash out minus the equity you walk away with) against the <b>total cost of renting</b> over the same period, including annual rent increases.</p>
+      <h3>Break-even</h3><p>In many markets the crossover is around 5–7 years, but it depends heavily on price-to-rent ratios and appreciation.</p>`,
+    str: `<h2>Estimating short-term rental income</h2>
+      <p>STR revenue is driven by three levers: <b>nightly rate</b>, <b>occupancy</b>, and <b>fees</b>.</p>
+      <div class="formula">Annual Revenue = 365 × Occupancy × Nightly Rate</div>
+      <p>From gross revenue, subtract management/platform fees (Airbnb, VRBO, co-hosts), cleaning costs, and fixed costs (mortgage, utilities, insurance, supplies) to reach net cash flow.</p>
+      <h3>Reality check</h3><p>Occupancy and rate vary by season. Pull comps from AirDNA or local listings before trusting a projection, and budget for furnishing and startup costs separately.</p>`,
+    brrrr: `<h2>How the BRRRR strategy works</h2>
+      <p>BRRRR stands for <b>Buy, Rehab, Rent, Refinance, Repeat</b>. You buy a distressed property with cash or short-term financing, renovate it to raise its value, rent it out, then do a cash-out refinance on the higher after-repair value (ARV) to pull your money back out.</p>
+      <div class="formula">Cash Left in Deal = All-In Cost − (ARV × Refi LTV)</div>
+      <p>If the new loan covers everything you invested, your cash left is zero — an <b>infinite return</b>, because you own a cash-flowing rental with none of your own money in it. You then repeat with the recovered capital.</p>
+      <h3>The catch</h3><p>Lenders cap cash-out refinances (often 70–75% LTV) and require a seasoning period (usually 6–12 months). Conservative ARV estimates are critical — an inflated ARV is the fastest way to get stuck with trapped cash.</p>`,
+    refi: `<h2>Should you refinance?</h2>
+      <p>A refinance replaces your existing mortgage with a new one — ideally at a lower rate, a different term, or to pull out equity (cash-out).</p>
+      <div class="formula">Break-Even = Closing Costs ÷ Monthly Savings</div>
+      <p>The break-even point tells you how many months it takes for your monthly savings to pay back the closing costs. If you'll keep the property longer than the break-even, the refinance pays off.</p>
+      <h3>Beyond the rate</h3><p>Cash-out refinancing lets you tap equity for your next deal, and shortening the term (e.g., 30 → 15 years) saves enormous interest even if the payment rises. Compare principal &amp; interest only — taxes and insurance don't change with a refi.</p>`,
+    proration: `<h2>What is property tax proration?</h2>
+      <p>Property taxes cover a full year, but ownership changes mid-year at closing. Proration fairly splits the annual bill so each party pays only for the days they owned the home.</p>
+      <div class="formula">Daily Rate = Annual Tax ÷ 365<br>Seller's Share = Daily Rate × Days Owned</div>
+      <p>In <b>paid-in-arrears</b> states, the seller typically credits the buyer for their portion of the unpaid tax at closing. In <b>paid-in-advance</b> situations, the buyer reimburses the seller for the days the buyer will own.</p>
+      <h3>Important</h3><p>Methods vary: some title companies use a 360-day year, and local tax-year start dates differ. This tool gives a standard estimate — the official closing disclosure is the final word.</p>`,
+    exchange: `<h2>Deferring taxes with a 1031 exchange</h2>
+      <p>A Section 1031 “like-kind” exchange lets you sell an investment property and roll the proceeds into another, deferring capital gains tax and depreciation recapture — potentially indefinitely.</p>
+      <div class="formula">Deferred Tax = Capital Gains Tax + Depreciation Recapture + State Tax</div>
+      <p>Depreciation you claimed over the years is “recaptured” at up to 25%, and the remaining gain is taxed at your long-term capital gains rate plus state tax. A 1031 defers all of it.</p>
+      <h3>The strict rules</h3><p>You must identify a replacement property within <b>45 days</b> and close within <b>180 days</b>. Use a qualified intermediary — you can never touch the funds. Reinvest all proceeds and carry equal or greater debt; any shortfall (“boot”) is taxable. Consult a CPA or 1031 specialist before proceeding.</p>`,
+    dscr: `<h2>How DSCR loans qualify a rental</h2>
+      <p>A Debt Service Coverage Ratio loan qualifies you on the <b>property's</b> income instead of your personal W-2s or tax returns — the go-to loan for investors scaling a portfolio.</p>
+      <div class="formula">DSCR = Monthly Rental Income ÷ Monthly Debt (PITIA)</div>
+      <p>PITIA is <b>P</b>rincipal, <b>I</b>nterest, <b>T</b>axes, <b>I</b>nsurance, and <b>A</b>ssociation (HOA) dues. A ratio of 1.0 means rent exactly covers the payment; above 1.0 means positive coverage.</p>
+      <h3>What lenders want</h3><p>Most DSCR lenders require at least 1.0–1.20, with the best rates reserved for 1.25× and up. Below 1.0 usually means a bigger down payment or interest-only options to make the ratio work.</p>`,
+    wholesale: `<h2>How wholesaling math works</h2>
+      <p>A wholesaler puts a distressed property under contract, then assigns that contract to a cash buyer for a fee — never actually buying it. The whole game is the spread between your contract price and what an investor will pay.</p>
+      <div class="formula">MAO = (ARV × Buy Rule%) − Rehab<br>Your Max Offer = MAO − Assignment Fee</div>
+      <p>MAO is your end buyer's <b>maximum allowable offer</b> — usually 70% of ARV minus rehab. To lock in your fee, you must contract the property below that number by at least your fee amount.</p>
+      <h3>Keep it clean</h3><p>Disclose that you're assigning, know your buyers before you sign, and be conservative on ARV and rehab — an inflated ARV kills the deal for your buyer and your reputation.</p>`,
+    proceeds: `<h2>What you actually walk away with</h2>
+      <p>Your sale price is not your payout. Net proceeds are what's left after the agent, closing costs, any repairs or concessions, and your remaining mortgage are all paid off.</p>
+      <div class="formula">Net Proceeds = Sale Price − Commission − Closing Costs − Repairs − Loan Payoff</div>
+      <p>Commission (typically 5–6%) is usually the largest cost. Seller closing costs — title, transfer tax, escrow — often run 1–3% depending on your state.</p>
+      <h3>Don't forget taxes</h3><p>This figure is <b>before</b> capital gains tax. If it's an investment property, a 1031 exchange can defer that bill — run the 1031 calculator next.</p>`,
+    depreciation: `<h2>Depreciation: your best paper deduction</h2>
+      <p>The IRS lets you deduct the wear-and-tear of a rental building over its useful life — even while the property appreciates. It's a deduction that costs you no cash.</p>
+      <div class="formula">Annual Depreciation = Building Value ÷ Recovery Period</div>
+      <p>Only the <b>building</b> depreciates, not the land — so you subtract land value first. Residential rentals use a 27.5-year life; commercial uses 39 years. Multiply by your tax bracket to see the yearly savings.</p>
+      <h3>The catch: recapture</h3><p>When you sell, the depreciation you claimed is “recaptured” and taxed at up to 25%. A 1031 exchange defers both the recapture and the capital gains. A cost-segregation study can accelerate deductions on components with shorter lives.</p>`,
+    seasoning: `<h2>Timing your BRRRR refinance</h2>
+      <p>After you buy and rehab, most lenders make you wait a <b>seasoning period</b> before they'll refinance based on the new, higher appraised value instead of your purchase price.</p>
+      <div class="formula">New Loan = ARV × Cash-Out LTV<br>Cash Recovered = New Loan − All-In Cost</div>
+      <p>Seasoning is typically 6 months for conventional cash-out refinances, though some portfolio and DSCR lenders allow 3 months — or “delayed financing” with no wait if you paid cash. Plan your timeline so your rehab and lease-up finish before the window opens.</p>
+      <h3>Why it matters</h3><p>The sooner you can refinance at ARV, the sooner you recover capital and repeat. Confirm your specific lender's seasoning rule before you buy — it directly controls how fast you can scale.</p>`,
+    amortization: `<h2>How amortization works</h2>
+      <p>Every fixed mortgage payment is the same size, but its makeup shifts over time. Early on, most of it is <b>interest</b>; near the end, most is <b>principal</b>. The chart above shows your balance falling faster and faster as the years go by.</p>
+      <div class="formula">Interestₘ = Balance × (Rate ÷ 12)<br>Principalₘ = Payment − Interestₘ</div>
+      <p>Because interest is charged on the remaining balance, paying down principal early saves compounding interest for the entire rest of the loan.</p>
+      <h3>The power of extra payments</h3><p>Even a small extra principal amount each month can cut years off the loan and save tens of thousands in interest. Try raising the “extra principal” field and watch the payoff time and interest drop.</p>`,
+    costseg: `<h2>What cost segregation does</h2>
+      <p>Normally a rental building depreciates evenly over 27.5 years. A <b>cost-segregation study</b> breaks the building into components — flooring, appliances, fixtures, land improvements — that qualify for much shorter 5-, 7-, and 15-year lives.</p>
+      <div class="formula">Year-1 Deduction = Bonus% × Reclassified Basis + normal depreciation</div>
+      <p>Those short-life components can then take <b>bonus depreciation</b>, front-loading a large deduction into year one. Bonus depreciation is phasing down (60% in 2026), so the timing matters.</p>
+      <h3>Worth it?</h3><p>Studies typically cost $5,000–$15,000 and make the most sense on properties above ~$500k or with heavy build-outs. The deductions are “recaptured” at sale unless you use a 1031 exchange. Always confirm with a CPA and a qualified cost-seg firm.</p>`,
+    heloc: `<h2>Tapping equity with a HELOC</h2>
+      <p>A home equity line of credit (or second mortgage) sits <b>behind</b> your first loan and lets you borrow against the equity you’ve built — a popular way to fund a down payment or a BRRRR rehab.</p>
+      <div class="formula">Available = (Value × Max CLTV) − First Mortgage</div>
+      <p>CLTV is <b>combined loan-to-value</b> — all your mortgages divided by the home’s value. Most lenders cap it around 80–90%. During the draw period, payments are often interest-only.</p>
+      <h3>Watch the risk</h3><p>HELOC rates are usually variable and can rise, and the line is secured by your home. Stress-test the payment a few points higher, and never draw the full line for a speculative deal.</p>`,
+    waterfall: `<h2>How a syndication waterfall splits profit</h2>
+      <p>In a real estate syndication, passive investors (LPs) put in most of the money and the sponsor (GP) runs the deal. Profits flow through a <b>waterfall</b> of tiers.</p>
+      <div class="formula">1. Preferred return to LPs first<br>2. Remaining profit split by the promote</div>
+      <p>The <b>preferred return</b> (often 6–9% a year) is paid to LPs before the sponsor earns performance pay. Above the pref, the sponsor takes a <b>promote</b> (often 20–30%) as their incentive.</p>
+      <h3>Simplified model</h3><p>This calculator uses a single-tier promote with a simple (non-compounded) pref. Real deals often stack multiple IRR hurdles, catch-up provisions, and accruing pref — always read the actual operating agreement.</p>`,
+  };
+  document.getElementById('ex-' + c.id).innerHTML = E[c.id] || '';
+}

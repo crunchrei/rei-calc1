@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <!-- Dynamic <base>: makes relative asset paths resolve to the true site root
+       whether served at a domain root, a sub-path preview, or a nested clean URL
+       like /mortgage-calculator/. Must run before CSS/JS load. -->
+  <script>
+    (function () {
+      var SLUGS = ['mortgage-calculator','cap-rate-calculator','cash-on-cash-return-calculator','rental-yield-calculator','property-roi-calculator','fix-and-flip-calculator','rent-vs-buy-calculator','airbnb-str-income-calculator','brrrr-calculator','refinance-calculator','property-tax-proration-calculator','1031-exchange-calculator','dscr-loan-calculator','wholesale-assignment-fee-calculator','seller-net-proceeds-calculator','depreciation-calculator','brrrr-seasoning-calculator','amortization-schedule-calculator','cost-segregation-calculator','heloc-calculator','syndication-waterfall-calculator','about','contact','privacy-policy','guides','good-cap-rate-rental-property','70-percent-rule-house-flipping','brrrr-method-step-by-step'];
+      var path = location.pathname;
+      var root = path.replace(/index\.html$/, '');
+      var seg = root.replace(/^\/+|\/+$/g, '').split('/').pop();
+      if (SLUGS.indexOf(seg) !== -1) {
+        // strip the clean-URL slug to get the real root
+        root = root.replace(new RegExp(seg + '/?$'), '');
+      }
+      if (!/\/$/.test(root)) root += '/';
+      var b = document.createElement('base');
+      b.href = root;
+      document.head.appendChild(b);
+    })();
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>REI Calc — Free Real Estate Investment Calculators</title>
+  <meta name="description" content="21 free real estate investor calculators: mortgage, amortization schedule, cap rate, cash-on-cash, rental yield, ROI, fix &amp; flip, rent vs. buy, Airbnb/STR, BRRRR, refinance, DSCR, HELOC, wholesale/assignment fee, seller net proceeds, depreciation, cost segregation, syndication waterfall, BRRRR seasoning, tax proration, and 1031 exchange. Instant results, no signup.">
+  <meta name="keywords" content="real estate calculator, mortgage calculator, amortization schedule calculator, cap rate calculator, cash on cash return, rental yield, fix and flip calculator, rent vs buy, airbnb calculator, STR calculator, property ROI, BRRRR calculator, refinance calculator, DSCR loan calculator, HELOC calculator, wholesale calculator, assignment fee, seller net proceeds calculator, depreciation calculator, cost segregation calculator, syndication waterfall calculator, BRRRR seasoning, property tax proration, 1031 exchange calculator">
+  <link rel="canonical" id="canonical" href="https://crunchrei.com/">
+  <meta property="og:title" content="REI Calc — Free Real Estate Investment Calculators">
+  <meta property="og:description" content="21 free calculators every property investor needs. Mortgage, amortization, cap rate, BRRRR, DSCR, HELOC, cost segregation, syndication waterfall, 1031 exchange and more.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://crunchrei.com/">
+  <meta property="og:site_name" content="REI Calc">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="robots" content="index, follow">
+
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230a7d55'/%3E%3Cpath d='M8 22V11l8-5 8 5v11' fill='none' stroke='white' stroke-width='2.2' stroke-linejoin='round'/%3E%3Cpath d='M13 22v-5h6v5' fill='none' stroke='white' stroke-width='2.2' stroke-linejoin='round'/%3E%3C/svg%3E">
+
+  <link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@700,800&f[]=general-sans@400,500,600,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+
+  <!-- Structured data for SEO -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "REI Calc",
+    "url": "https://crunchrei.com/",
+    "applicationCategory": "FinanceApplication",
+    "description": "Free real estate investment calculators including mortgage, cap rate, cash-on-cash return, rental yield, ROI, fix and flip, rent vs buy, and short-term rental income.",
+    "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+    "operatingSystem": "Any"
+  }
+  </script>
+  <!-- Ad network snippet goes here (e.g. AdSense / Mediavine). Placeholder slots are marked "Advertisement". -->
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="#" data-goto="home" aria-label="REI Calc home">
+        <svg width="30" height="30" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <rect x="1" y="1" width="30" height="30" rx="8" fill="currentColor"/>
+          <path d="M8 22V11l8-5 8 5v11" stroke="white" stroke-width="2.1" stroke-linejoin="round" fill="none"/>
+          <path d="M13 22v-5h6v5" stroke="white" stroke-width="2.1" stroke-linejoin="round" fill="none"/>
+        </svg>
+        <span>REI<b>Calc</b></span>
+      </a>
+      <nav class="header-nav">
+        <button class="theme-toggle" data-theme-toggle aria-label="Switch to dark mode"></button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="app" class="wrap">
+    <!-- HOME -->
+    <div id="home" class="home">
+      <section class="hero">
+        <span class="eyebrow">21 free investor tools · no signup</span>
+        <h1>Run the numbers on any <em>real estate deal</em> in seconds</h1>
+        <p>The calculators serious property investors actually use — from mortgage payments and cap rates to Airbnb income and the 70% flip rule. Free, instant, and private.</p>
+        <div class="hero-stats">
+          <div class="hero-stat"><b>21</b><span>Calculators</span></div>
+          <div class="hero-stat"><b>$0</b><span>Cost forever</span></div>
+          <div class="hero-stat"><b>100%</b><span>In your browser</span></div>
+        </div>
+      </section>
+
+      <section class="section" id="calculators">
+        <div class="section-head">
+          <h2>Choose a calculator</h2>
+          <p>Every tool updates instantly as you type and explains the math beneath it.</p>
+        </div>
+        <div class="calc-grid" id="calcGrid"></div>
+      </section>
+
+      <div class="ad-slot">Advertisement</div>
+
+      <section class="section">
+        <div class="section-head">
+          <h2>Why investors use these numbers</h2>
+        </div>
+        <div class="explainer" style="max-width:70ch">
+          <p>Smart real estate investing comes down to a handful of metrics. <b>Cap rate</b> and <b>cash-on-cash return</b> tell you whether a rental produces enough income. <b>ROI</b> captures the full picture — cash flow, appreciation, and loan paydown together. For flips, the <b>70% rule</b> keeps you from overpaying, and for short-term rentals, occupancy and nightly rate drive everything.</p>
+          <p>These calculators give you fast, honest answers before you ever make an offer. Bookmark the ones you use most, and always confirm assumptions like rents, expenses, and comparable sales with local data.</p>
+        </div>
+      </section>
+    </div>
+
+    <!-- CALCULATOR VIEWS (injected) -->
+    <div id="calcViews"></div>
+    <!-- BLOG INDEX -->
+    <section class="page-view" id="page-blog" aria-labelledby="blog-h">
+      <button class="back-link" data-goto="home"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg> All calculators</button>
+      <div class="blog-head">
+        <h1 id="blog-h">Guides &amp; Insights</h1>
+        <p>Plain-English breakdowns of the numbers behind real estate deals — with the calculators to run them yourself.</p>
+      </div>
+      <div class="post-grid" id="postGrid"></div>
+    </section>
+
+    <!-- ARTICLE (single) -->
+    <section class="page-view" id="page-article" aria-labelledby="article-h">
+      <button class="back-link" data-goto="blog"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg> All guides</button>
+      <article class="prose article" id="articleBody"></article>
+    </section>
+
+    <!-- ABOUT -->
+    <section class="page-view" id="page-about" aria-labelledby="about-h">
+      <button class="back-link" data-goto="home"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg> All calculators</button>
+      <div class="prose">
+        <h1 id="about-h">About REI Calc</h1>
+        <p class="lead">REI Calc is a free suite of 21 real estate investment calculators built for the people who actually run the numbers on deals — landlords, house flippers, short-term rental hosts, wholesalers, and buy-and-hold investors.</p>
+        <h2>Why we built it</h2>
+        <p>Most real estate math lives in messy spreadsheets or behind sign-up walls. We wanted a single, fast, private place to answer the questions investors ask before every deal: <em>What's the cap rate? Does this cash-flow? Is the flip worth it at this price? How much equity can I pull with a HELOC?</em> Every calculator gives you an instant answer and explains the formula beneath it, so you learn the math as you use it.</p>
+        <h2>Who's behind it</h2>
+        <p>REI Calc is run by a hands-on property investor based in Springfield, Missouri, who manages short-term and long-term rentals. The tools reflect real workflows used to evaluate, finance, and operate income properties — not textbook theory. As the site grows we're adding guides, worked examples, and market insights to help newer investors make confident, numbers-first decisions.</p>
+        <h2>How it works</h2>
+        <p>Everything runs in your browser. You type in your numbers, the calculator updates instantly, and nothing you enter is stored or sent anywhere. There's no account to create and no cost — the site is supported by advertising so the tools can stay free for everyone.</p>
+        <h2>A note on accuracy</h2>
+        <p>REI Calc provides estimates for educational purposes only and does not constitute financial, tax, legal, or investment advice. Formulas follow standard industry conventions, but real-world costs, taxes, rates, and returns vary. Always confirm your assumptions and consult a qualified professional before making a real estate decision.</p>
+        <p style="margin-top:var(--space-8)">Questions or feedback? <a href="#contact" data-goto="contact">Get in touch</a> — we read every message.</p>
+      </div>
+    </section>
+
+    <!-- CONTACT -->
+    <section class="page-view" id="page-contact" aria-labelledby="contact-h">
+      <button class="back-link" data-goto="home"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg> All calculators</button>
+      <div class="prose">
+        <h1 id="contact-h">Contact us</h1>
+        <p class="lead">Have a question, spotted a bug, or want to suggest a calculator we're missing? We'd love to hear from you.</p>
+        <h2>Email</h2>
+        <p>The fastest way to reach us is by email:</p>
+        <p><a class="contact-email" href="mailto:hello@crunchrei.com">hello@crunchrei.com</a></p>
+        <p style="color:var(--color-text-muted); font-size:var(--text-sm)">Set up this inbox on your domain (hello@crunchrei.com) so messages reach you — most registrars and email hosts let you add it in a few minutes.</p>
+        <h2>What to include</h2>
+        <ul>
+          <li><b>Feature requests</b> — tell us which calculator you'd like added and how you'd use it.</li>
+          <li><b>Corrections</b> — if a formula or result looks off, send the inputs you used so we can reproduce it.</li>
+          <li><b>Partnerships &amp; advertising</b> — reach out if you'd like to work with us.</li>
+        </ul>
+        <p>We typically reply within a couple of business days.</p>
+      </div>
+    </section>
+
+    <!-- PRIVACY -->
+    <section class="page-view" id="page-privacy" aria-labelledby="privacy-h">
+      <button class="back-link" data-goto="home"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg> All calculators</button>
+      <div class="prose">
+        <h1 id="privacy-h">Privacy Policy</h1>
+        <p class="lead">Last updated: July 2026. This policy explains what information REI Calc collects, how it's used, and the choices you have.</p>
+
+        <h2>The short version</h2>
+        <p>The numbers you type into our calculators are processed entirely in your browser. We do not store, transmit, or have access to the figures you enter. We do use standard web analytics and advertising services, which are described below.</p>
+
+        <h2>Information we collect</h2>
+        <p><b>Calculator inputs:</b> None are collected. All calculations run locally on your device and are never sent to our servers.</p>
+        <p><b>Usage data:</b> Like most websites, we may collect anonymous, aggregated information such as pages visited, browser type, device type, referring site, and general location (country/region). This helps us understand which tools are useful and improve the site.</p>
+        <p><b>Cookies and similar technologies:</b> We and our partners use cookies and similar technologies to remember preferences (such as light/dark mode), measure traffic, and serve advertising.</p>
+
+        <h2>Advertising and third parties</h2>
+        <p>This site is supported by advertising. We plan to use third-party ad networks, including <b>Google AdSense</b>. Third-party vendors, including Google, use cookies to serve ads based on your prior visits to this and other websites.</p>
+        <ul>
+          <li>Google's use of advertising cookies enables it and its partners to serve ads to you based on your visit to this site and/or other sites on the internet.</li>
+          <li>You may opt out of personalized advertising by visiting <a href="https://www.google.com/settings/ads" target="_blank" rel="noopener">Google Ads Settings</a>.</li>
+          <li>You can also opt out of third-party vendor cookies for personalized advertising at <a href="https://www.aboutads.info" target="_blank" rel="noopener">www.aboutads.info</a>.</li>
+          <li>For more on how Google uses data, see <a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener">Google's policy</a>.</li>
+        </ul>
+
+        <h2>Analytics</h2>
+        <p>We may use privacy-respecting analytics services to measure aggregate traffic. These services do not identify you personally.</p>
+
+        <h2>Your choices</h2>
+        <p>You can disable cookies in your browser settings, though some features (like remembering dark mode) may not work as expected. You can opt out of personalized ads using the links above.</p>
+
+        <h2>Children's privacy</h2>
+        <p>This site is intended for adults and is not directed at children under 13. We do not knowingly collect personal information from children.</p>
+
+        <h2>Data for users in the EU, UK, and California</h2>
+        <p>Depending on your location, you may have rights under laws such as the GDPR or CCPA, including the right to access or delete personal data and to opt out of the sale or sharing of personal information. Because we do not collect personally identifiable information directly, most requests relate to cookies set by our advertising and analytics partners, which you can manage using the opt-out links above. Contact us with any questions.</p>
+
+        <h2>Changes to this policy</h2>
+        <p>We may update this policy from time to time. Material changes will be reflected by the "last updated" date above.</p>
+
+        <h2>Contact</h2>
+        <p>Questions about this policy? <a href="#contact" data-goto="contact">Contact us here</a>.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-grid">
+        <div>
+          <a class="brand" href="#" data-goto="home" style="margin-bottom:var(--space-4)">
+            <svg width="28" height="28" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+              <rect x="1" y="1" width="30" height="30" rx="8" fill="currentColor"/>
+              <path d="M8 22V11l8-5 8 5v11" stroke="white" stroke-width="2.1" stroke-linejoin="round" fill="none"/>
+              <path d="M13 22v-5h6v5" stroke="white" stroke-width="2.1" stroke-linejoin="round" fill="none"/>
+            </svg>
+            <span>REI<b>Calc</b></span>
+          </a>
+          <p style="color:var(--color-text-muted); font-size:var(--text-sm); max-width:40ch">Free calculators for real estate investors, landlords, flippers, and short-term rental hosts.</p>
+        </div>
+        <div>
+          <h4>Analysis</h4>
+          <div class="footer-links">
+            <button data-goto="cap">Cap Rate</button>
+            <button data-goto="coc">Cash-on-Cash</button>
+            <button data-goto="yield">Rental Yield</button>
+            <button data-goto="roi">Property ROI</button>
+            <button data-goto="depreciation">Depreciation</button>
+            <button data-goto="costseg">Cost Segregation</button>
+          </div>
+        </div>
+        <div>
+          <h4>Financing</h4>
+          <div class="footer-links">
+            <button data-goto="mortgage">Mortgage</button>
+            <button data-goto="amortization">Amortization</button>
+            <button data-goto="refi">Refinance</button>
+            <button data-goto="dscr">DSCR Loan</button>
+            <button data-goto="heloc">HELOC</button>
+            <button data-goto="rentbuy">Rent vs. Buy</button>
+          </div>
+        </div>
+        <div>
+          <h4>Strategy</h4>
+          <div class="footer-links">
+            <button data-goto="flip">Fix &amp; Flip</button>
+            <button data-goto="brrrr">BRRRR</button>
+            <button data-goto="seasoning">BRRRR Seasoning</button>
+            <button data-goto="wholesale">Wholesale Fee</button>
+            <button data-goto="waterfall">Syndication</button>
+            <button data-goto="exchange">1031 Exchange</button>
+          </div>
+        </div>
+        <div>
+          <h4>Closing &amp; STR</h4>
+          <div class="footer-links">
+            <button data-goto="str">Airbnb / STR</button>
+            <button data-goto="proration">Tax Proration</button>
+            <button data-goto="proceeds">Seller Net Proceeds</button>
+          </div>
+        </div>
+      </div>
+      <div class="footer-legal-row">
+        <button data-goto="blog">Guides</button>
+        <button data-goto="about">About</button>
+        <button data-goto="contact">Contact</button>
+        <button data-goto="privacy">Privacy Policy</button>
+      </div>
+      <p class="footer-note">REI Calc provides free estimates for educational purposes only and does not constitute financial, tax, or investment advice. Results are estimates based on the figures you enter and standard formulas; actual costs, returns, taxes, and market conditions vary. Always consult a qualified professional before making a real estate decision. © <span id="yr"></span> REI Calc.</p>
+    </div>
+  </footer>
+
+  <script src="js/articles.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    document.getElementById('yr').textContent = new Date().getFullYear();
+    // dark mode toggle
+    (function () {
+      const t = document.querySelector('[data-theme-toggle]'), r = document.documentElement;
+      let d = matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light';
+      const paint = () => {
+        r.setAttribute('data-theme', d);
+        t.setAttribute('aria-label', 'Switch to ' + (d === 'dark' ? 'light' : 'dark') + ' mode');
+        t.innerHTML = d === 'dark'
+          ? '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>'
+          : '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+      };
+      paint();
+      t.addEventListener('click', () => { d = d === 'dark' ? 'light' : 'dark'; paint(); });
+    })();
+  </script>
+</body>
+</html>

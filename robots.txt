@@ -1,0 +1,7 @@
+# robots.txt for REI Calc (crunchrei.com)
+
+User-agent: *
+Allow: /
+
+# Sitemap location (Google Search Console reads this)
+Sitemap: https://crunchrei.com/sitemap.xml
